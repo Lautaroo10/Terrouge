@@ -28,7 +28,7 @@ function renderCategories() {
         const count = AppState.allProducts.filter(p => p.categoria_id === c.id).length;
         return `<div class="card category-item">
             <div>
-                <div class="category-name">${c.nombre}</div>
+                <div class="category-name">${escapeHtml(c.nombre)}</div>
                 <div class="category-count">${count} producto${count !== 1 ? 's' : ''}</div>
             </div>
             <div class="product-actions">
@@ -41,11 +41,11 @@ function renderCategories() {
 
 function updateCategorySelects() {
     const options = '<option value="">Sin categoría</option>' +
-        AppState.allCategories.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+        AppState.allCategories.map(c => `<option value="${c.id}">${escapeHtml(c.nombre)}</option>`).join('');
     const filterOptions = '<option value="">Todas</option>' +
-        AppState.allCategories.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+        AppState.allCategories.map(c => `<option value="${c.id}">${escapeHtml(c.nombre)}</option>`).join('');
     const reportOptions = '<option value="">Todas las categorías</option>' +
-        AppState.allCategories.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+        AppState.allCategories.map(c => `<option value="${c.id}">${escapeHtml(c.nombre)}</option>`).join('');
 
     const prodCat = document.getElementById('prodCategoria');
     const filterCat = document.getElementById('productCategoryFilter');
@@ -56,7 +56,7 @@ function updateCategorySelects() {
     if (filterCat) filterCat.innerHTML = filterOptions;
     if (repCat) repCat.innerHTML = reportOptions;
     if (prodProdCat) prodProdCat.innerHTML = '<option value="">Todas las categorías</option>' +
-        AppState.allCategories.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+        AppState.allCategories.map(c => `<option value="${c.id}">${escapeHtml(c.nombre)}</option>`).join('');
 }
 
 function openCategoryModal(id = null) {

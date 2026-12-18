@@ -68,26 +68,56 @@ function getStockEnUbicacion(productoId, ubicacionId) {
     return entry ? entry.cantidad : 0;
 }
 
+// ID especial para el stock que no está asignado a ningún lugar
+const SIN_ASIGNAR = '__sin_asignar__';
+
+// Stock total del producto que no está repartido en ningún lugar
+// (productos anteriores a las ubicaciones, ventas/producción sin lugar, etc.)
+function getStockSinAsignar(productoId) {
+    const prod = (AppState.allProducts || []).find(p => p.id === productoId);
+    if (!prod) return 0;
+    const asignado = (AppState.allStockUbicacion || [])
+        .filter(su => su.producto_id === productoId)
+        .reduce((s, su) => s + su.cantidad, 0);
+    return (prod.stock_actual || 0) - asignado;
+}
+
+function getUbicacionNombre(su) {
+    const ubic = (AppState.allUbicaciones || []).find(u => u.id === su.ubicacion_id);
+    return ubic ? ubic.nombre : (su.ubicaciones?.nombre || 'Lugar');
+}
+
+// Entradas a mostrar: todo lo distinto de 0 (los negativos se muestran para detectar desfasajes)
+function getStockEntriesVisibles(productoId) {
+    return (AppState.allStockUbicacion || []).filter(su => su.producto_id === productoId && su.cantidad !== 0);
+}
+
 // Obtener texto resumen de stock por ubicación para un producto
 function getStockUbicacionResumen(productoId) {
-    const entries = (AppState.allStockUbicacion || []).filter(su => su.producto_id === productoId && su.cantidad > 0);
-    if (entries.length === 0) return '';
-    return entries.map(su => {
-        const ubic = (AppState.allUbicaciones || []).find(u => u.id === su.ubicacion_id);
-        const nombre = ubic ? ubic.nombre : (su.ubicaciones?.nombre || 'Lugar');
-        return `${nombre}: ${su.cantidad}`;
-    }).join(' · ');
+    const partes = getStockEntriesVisibles(productoId).map(su => `${getUbicacionNombre(su)}: ${su.cantidad}`);
+    const sinAsignar = getStockSinAsignar(productoId);
+    if (hayUbicaciones() && sinAsignar > 0) partes.push(`Sin asignar: ${sinAsignar}`);
+    return partes.join(' · ');
+}
+
+function hayUbicaciones() {
+    return (AppState.allUbicaciones || []).length > 0;
 }
 
 // Generar HTML de badges de ubicación para un producto
 function getStockUbicacionBadges(productoId) {
-    const entries = (AppState.allStockUbicacion || []).filter(su => su.producto_id === productoId && su.cantidad > 0);
-    if (entries.length === 0) return '';
-    return entries.map(su => {
-        const ubic = (AppState.allUbicaciones || []).find(u => u.id === su.ubicacion_id);
-        const nombre = ubic ? ubic.nombre : (su.ubicaciones?.nombre || 'Lugar');
-        return `<span class="badge badge-ubicacion" title="${nombre}: ${su.cantidad} uds">📍 ${nombre}: ${su.cantidad}</span>`;
-    }).join(' ');
+    const entries = getStockEntriesVisibles(productoId);
+    const badges = entries.map(su => {
+        const nombre = escapeHtml(getUbicacionNombre(su));
+        const neg = su.cantidad < 0 ? ' badge-negativo' : '';
+        const title = su.cantidad < 0 ? `${nombre}: ${su.cantidad} uds (se vendió más de lo registrado en este lugar)` : `${nombre}: ${su.cantidad} uds`;
+        return `<span class="badge badge-ubicacion${neg}" title="${title}">📍 ${nombre}: ${su.cantidad}</span>`;
+    });
+    const sinAsignar = getStockSinAsignar(productoId);
+    if (hayUbicaciones() && sinAsignar > 0) {
+        badges.push(`<span class="badge badge-ubicacion badge-sin-asignar" title="Unidades que todavía no están en ningún lugar">Sin asignar: ${sinAsignar}</span>`);
+    }
+    return badges.join(' ');
 }
 
 // Generar opciones HTML de ubicaciones para un select
@@ -95,7 +125,7 @@ function getUbicacionOptionsHtml(selectedId, includeEmpty = true) {
     let html = includeEmpty ? '<option value="">Sin ubicación</option>' : '';
     (AppState.allUbicaciones || []).forEach(u => {
         const sel = u.id === selectedId ? 'selected' : '';
-        html += `<option value="${u.id}" ${sel}>${u.nombre}</option>`;
+        html += `<option value="${u.id}" ${sel}>${escapeHtml(u.nombre)}</option>`;
     });
     return html;
 }
@@ -131,7 +161,7 @@ function renderUbicaciones() {
 
         return `<div class="card ubicacion-item">
             <div class="ubicacion-info">
-                <div class="ubicacion-name">📍 ${u.nombre}</div>
+                <div class="ubicacion-name">📍 ${escapeHtml(u.nombre)}</div>
                 <div class="ubicacion-meta">${totalProductos} producto${totalProductos !== 1 ? 's' : ''} · ${totalUnidades} unidad${totalUnidades !== 1 ? 'es' : ''} en stock</div>
             </div>
             <div class="product-actions">
@@ -233,7 +263,7 @@ function openTransferModal(selectedProdId = null) {
     let html = '<option value="">Elegí un producto</option>';
     (AppState.allProducts || []).forEach(p => {
         const isSel = p.id === selectedProdId ? 'selected' : '';
-        html += `<option value="${p.id}" ${isSel}>${p.nombre} (Stock total: ${p.stock_actual})</option>`;
+        html += `<option value="${p.id}" ${isSel}>${escapeHtml(p.nombre)} (Stock total: ${p.stock_actual})</option>`;
     });
     prodSelect.innerHTML = html;
 
@@ -260,34 +290,38 @@ function onTransferProductChange() {
         hintEl.textContent = resumen ? `Stock actual por lugar: ${resumen}` : 'No tiene stock registrado en ningún lugar.';
     }
 
-    // Lugares disponibles con stock > 0 para este producto
+    // Orígenes posibles: lugares con stock > 0, más el stock sin asignar (si hay)
     const entries = (AppState.allStockUbicacion || []).filter(su => su.producto_id === prodId && su.cantidad > 0);
+    const sinAsignar = getStockSinAsignar(prodId);
 
     let origenHtml = '<option value="">Elegí lugar de origen</option>';
-    if (entries.length > 0) {
-        entries.forEach(su => {
-            const u = AppState.allUbicaciones.find(x => x.id === su.ubicacion_id);
-            if (u) {
-                origenHtml += `<option value="${u.id}" data-stock="${su.cantidad}">📍 ${u.nombre} (${su.cantidad} uds)</option>`;
-            }
-        });
-    } else {
-        // Si no tiene stock por ubicación pero tiene stock_actual > 0, permitir moverlo de "Casona" o lugar por defecto
-        AppState.allUbicaciones.forEach(u => {
-            origenHtml += `<option value="${u.id}" data-stock="0">📍 ${u.nombre} (0 uds)</option>`;
-        });
+    let cantOrigenes = 0;
+    if (sinAsignar > 0) {
+        origenHtml += `<option value="${SIN_ASIGNAR}" data-stock="${sinAsignar}">📦 Sin asignar (${sinAsignar} uds)</option>`;
+        cantOrigenes++;
+    }
+    entries.forEach(su => {
+        const u = AppState.allUbicaciones.find(x => x.id === su.ubicacion_id);
+        if (u) {
+            origenHtml += `<option value="${u.id}" data-stock="${su.cantidad}">📍 ${escapeHtml(u.nombre)} (${su.cantidad} uds)</option>`;
+            cantOrigenes++;
+        }
+    });
+    if (cantOrigenes === 0) {
+        origenHtml = '<option value="">No hay stock para mover</option>';
+        if (hintEl) hintEl.textContent = 'Este producto no tiene stock disponible para mover.';
     }
     if (origenSelect) origenSelect.innerHTML = origenHtml;
 
     // Destino: todos los lugares
     let destHtml = '<option value="">Elegí lugar de destino</option>';
     AppState.allUbicaciones.forEach(u => {
-        destHtml += `<option value="${u.id}">📍 ${u.nombre}</option>`;
+        destHtml += `<option value="${u.id}">📍 ${escapeHtml(u.nombre)}</option>`;
     });
     if (destinoSelect) destinoSelect.innerHTML = destHtml;
 
     // Preseleccionar primer origen si hay uno
-    if (entries.length > 0 && origenSelect && origenSelect.options.length > 1) {
+    if (cantOrigenes > 0 && origenSelect && origenSelect.options.length > 1) {
         origenSelect.selectedIndex = 1;
         onTransferOriginChange();
     }
@@ -306,14 +340,14 @@ function onTransferOriginChange() {
     const stockOrigen = opt ? parseInt(opt.getAttribute('data-stock'), 10) || 0 : 0;
 
     if (cantInput) {
-        cantInput.max = stockOrigen > 0 ? stockOrigen : 999;
+        cantInput.max = stockOrigen > 0 ? stockOrigen : 1;
         if (stockOrigen > 0 && parseInt(cantInput.value, 10) > stockOrigen) {
             cantInput.value = stockOrigen;
         }
     }
 
     // Auto-seleccionar el otro lugar en destino si hay 2 lugares
-    if (AppState.allUbicaciones.length === 2 && origenId) {
+    if (AppState.allUbicaciones.length === 2 && origenId && origenId !== SIN_ASIGNAR) {
         const otro = AppState.allUbicaciones.find(u => u.id !== origenId);
         if (otro) destinoSelect.value = otro.id;
     }
@@ -339,40 +373,46 @@ async function saveTransfer(e) {
         return;
     }
 
-    const origenName = AppState.allUbicaciones.find(u => u.id === origenId)?.nombre || 'Origen';
+    const desdeSinAsignar = origenId === SIN_ASIGNAR;
+    const origenName = desdeSinAsignar ? 'Sin asignar' : (AppState.allUbicaciones.find(u => u.id === origenId)?.nombre || 'Origen');
     const destinoName = AppState.allUbicaciones.find(u => u.id === destinoId)?.nombre || 'Destino';
     const prod = AppState.allProducts.find(p => p.id === prodId);
 
-    const stockEnOrigen = getStockEnUbicacion(prodId, origenId);
+    // No se puede mover más de lo que hay: evita crear stock de la nada
+    const stockEnOrigen = desdeSinAsignar ? getStockSinAsignar(prodId) : getStockEnUbicacion(prodId, origenId);
     if (stockEnOrigen < cantidad) {
-        const ok = await showConfirm(
-            `En ${origenName} figura que hay ${stockEnOrigen} unidades de "${prod?.nombre}". ¿Querés mover ${cantidad} unidades igual?`,
-            'Sí, mover'
-        );
-        if (!ok) return;
+        const dondeOrigen = desdeSinAsignar ? 'sin asignar' : `en ${origenName}`;
+        showToast(`Hay solo ${Math.max(0, stockEnOrigen)} unidades de "${prod?.nombre || 'este producto'}" ${dondeOrigen}. No se puede mover ${cantidad}.`, 'warning', 5000);
+        return;
     }
+
+    const upsertStock = (ubicacionId, nuevaCantidad) => supabase.from('stock_ubicacion')
+        .upsert({
+            user_id: AppState.currentUser.id,
+            producto_id: prodId,
+            ubicacion_id: ubicacionId,
+            cantidad: nuevaCantidad
+        }, { onConflict: 'producto_id,ubicacion_id' });
 
     showSaving();
     try {
-        // 1. Restar de origen
-        const nuevoOrigen = Math.max(0, stockEnOrigen - cantidad);
-        await supabase.from('stock_ubicacion')
-            .upsert({
-                user_id: AppState.currentUser.id,
-                producto_id: prodId,
-                ubicacion_id: origenId,
-                cantidad: nuevoOrigen
-            }, { onConflict: 'producto_id,ubicacion_id' });
+        // 1. Restar de origen (si viene de "Sin asignar" no hay fila que restar:
+        //    al sumar al destino, el stock sin asignar baja solo)
+        if (!desdeSinAsignar) {
+            const { error: errOrigen } = await upsertStock(origenId, stockEnOrigen - cantidad);
+            if (errOrigen) throw errOrigen;
+        }
 
-        // 2. Sumar a destino
+        // 2. Sumar a destino; si falla, devolver el origen a como estaba
         const stockEnDestino = getStockEnUbicacion(prodId, destinoId);
-        await supabase.from('stock_ubicacion')
-            .upsert({
-                user_id: AppState.currentUser.id,
-                producto_id: prodId,
-                ubicacion_id: destinoId,
-                cantidad: stockEnDestino + cantidad
-            }, { onConflict: 'producto_id,ubicacion_id' });
+        const { error: errDestino } = await upsertStock(destinoId, stockEnDestino + cantidad);
+        if (errDestino) {
+            if (!desdeSinAsignar) {
+                const { error: errRevert } = await upsertStock(origenId, stockEnOrigen);
+                if (errRevert) console.error('No se pudo revertir el origen:', errRevert);
+            }
+            throw errDestino;
+        }
 
         showSaved();
         showToast(`¡Movido! ${cantidad} unidades pasaron de ${origenName} a ${destinoName} ✓`, 'success');
@@ -393,6 +433,7 @@ window.loadUbicaciones = loadUbicaciones;
 window.loadStockUbicacion = loadStockUbicacion;
 window.ensureDefaultUbicaciones = ensureDefaultUbicaciones;
 window.getStockEnUbicacion = getStockEnUbicacion;
+window.getStockSinAsignar = getStockSinAsignar;
 window.getStockUbicacionResumen = getStockUbicacionResumen;
 window.getStockUbicacionBadges = getStockUbicacionBadges;
 window.getUbicacionOptionsHtml = getUbicacionOptionsHtml;

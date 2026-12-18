@@ -13,7 +13,7 @@ async function loadReport() {
     if (repUbicSel && repUbicSel.options.length <= 1 && AppState.allUbicaciones && AppState.allUbicaciones.length > 0) {
         const cur = repUbicSel.value;
         repUbicSel.innerHTML = '<option value="">Todos los lugares</option>' +
-            AppState.allUbicaciones.map(u => `<option value="${u.id}">📍 ${u.nombre}</option>`).join('');
+            AppState.allUbicaciones.map(u => `<option value="${u.id}">📍 ${escapeHtml(u.nombre)}</option>`).join('');
         repUbicSel.value = cur;
     }
 

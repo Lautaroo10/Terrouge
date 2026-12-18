@@ -142,8 +142,8 @@ async function handleForgotPasswordSubmit(e) {
     if (!email) {
         if (msgEl) {
             msgEl.textContent = 'Por favor escribí tu correo electrónico.';
-            msgEl.style.background = 'var(--danger-bg)';
-            msgEl.style.color = 'var(--danger)';
+            msgEl.style.background = 'var(--error-fondo)';
+            msgEl.style.color = 'var(--error)';
             msgEl.style.display = 'block';
         }
         return;
@@ -163,8 +163,8 @@ async function handleForgotPasswordSubmit(e) {
 
         if (msgEl) {
             msgEl.textContent = '¡Listo! Te enviamos un email con el enlace para restablecer tu contraseña. Revisá tu bandeja de entrada o spam.';
-            msgEl.style.background = 'var(--success-bg)';
-            msgEl.style.color = 'var(--success)';
+            msgEl.style.background = 'var(--ok-fondo)';
+            msgEl.style.color = 'var(--ok)';
             msgEl.style.display = 'block';
         }
         showToast('Correo de recuperación enviado ✓', 'success', 5000);
@@ -182,8 +182,8 @@ async function handleForgotPasswordSubmit(e) {
         }
         if (msgEl) {
             msgEl.textContent = errorText;
-            msgEl.style.background = 'var(--danger-bg)';
-            msgEl.style.color = 'var(--danger)';
+            msgEl.style.background = 'var(--error-fondo)';
+            msgEl.style.color = 'var(--error)';
             msgEl.style.display = 'block';
         }
         btn.disabled = false;
@@ -220,8 +220,8 @@ async function handleResetPasswordSubmit(e) {
     if (!newPassword || newPassword.length < 6) {
         if (msgEl) {
             msgEl.textContent = 'La contraseña debe contener al menos 6 caracteres.';
-            msgEl.style.background = 'var(--danger-bg)';
-            msgEl.style.color = 'var(--danger)';
+            msgEl.style.background = 'var(--error-fondo)';
+            msgEl.style.color = 'var(--error)';
             msgEl.style.display = 'block';
         }
         return;
@@ -230,8 +230,8 @@ async function handleResetPasswordSubmit(e) {
     if (newPassword !== confirmNewPassword) {
         if (msgEl) {
             msgEl.textContent = 'Las contraseñas no coinciden. Verificalas.';
-            msgEl.style.background = 'var(--danger-bg)';
-            msgEl.style.color = 'var(--danger)';
+            msgEl.style.background = 'var(--error-fondo)';
+            msgEl.style.color = 'var(--error)';
             msgEl.style.display = 'block';
         }
         return;
@@ -247,8 +247,8 @@ async function handleResetPasswordSubmit(e) {
 
         if (msgEl) {
             msgEl.textContent = '¡Contraseña actualizada con éxito! Ingresando al sistema...';
-            msgEl.style.background = 'var(--success-bg)';
-            msgEl.style.color = 'var(--success)';
+            msgEl.style.background = 'var(--ok-fondo)';
+            msgEl.style.color = 'var(--ok)';
             msgEl.style.display = 'block';
         }
 
@@ -275,8 +275,8 @@ async function handleResetPasswordSubmit(e) {
         console.error('Error al actualizar contraseña:', err);
         if (msgEl) {
             msgEl.textContent = 'Error al actualizar la contraseña: ' + (err.message || 'Intentá de nuevo');
-            msgEl.style.background = 'var(--danger-bg)';
-            msgEl.style.color = 'var(--danger)';
+            msgEl.style.background = 'var(--error-fondo)';
+            msgEl.style.color = 'var(--error)';
             msgEl.style.display = 'block';
         }
         btn.disabled = false;

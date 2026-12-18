@@ -56,7 +56,7 @@ function renderProducts() {
         else if (p.stock_minimo > 0 && p.stock_actual <= p.stock_minimo) stockClass = 'low';
 
         const photoHtml = p.foto_url
-            ? `<img src="${p.foto_url}" alt="${p.nombre}">`
+            ? `<img src="${p.foto_url}" alt="${escapeHtml(p.nombre)}">`
             : '🕯️';
 
         // Badges de ubicación
@@ -65,8 +65,8 @@ function renderProducts() {
         return `<div class="card product-card">
             <div class="product-photo">${photoHtml}</div>
             <div class="product-info">
-                <div class="product-name">${p.nombre}</div>
-                <div class="product-category">${p.categorias?.nombre || 'Sin categoría'}</div>
+                <div class="product-name">${escapeHtml(p.nombre)}</div>
+                <div class="product-category">${escapeHtml(p.categorias?.nombre || 'Sin categoría')}</div>
                 <div class="product-meta">
                     <span class="product-stock ${stockClass}">Stock: ${p.stock_actual}</span>
                     <span class="product-price">${formatMoney(p.precio_venta)}</span>
@@ -87,7 +87,7 @@ function updateUbicacionFilter() {
     if (!filter) return;
     const current = filter.value;
     filter.innerHTML = '<option value="">📍 Todos los lugares</option>' +
-        (AppState.allUbicaciones || []).map(u => `<option value="${u.id}">📍 ${u.nombre}</option>`).join('');
+        (AppState.allUbicaciones || []).map(u => `<option value="${u.id}">📍 ${escapeHtml(u.nombre)}</option>`).join('');
     filter.value = current;
 }
 
@@ -195,12 +195,16 @@ async function saveProduct(e) {
 
             // Si se seleccionó lugar inicial y stock_actual > 0, asignar a ese lugar
             if (ubicacionInicial && stock_actual > 0 && newProd) {
-                await supabase.from('stock_ubicacion').insert({
+                const { error: ubicError } = await supabase.from('stock_ubicacion').insert({
                     user_id: AppState.currentUser.id,
                     producto_id: newProd.id,
                     ubicacion_id: ubicacionInicial,
                     cantidad: stock_actual
                 });
+                if (ubicError) {
+                    console.error('Error al asignar el lugar inicial:', ubicError);
+                    showToast('El producto se creó, pero no se pudo asignar el lugar. Usá "Mover stock" para ubicarlo.', 'warning', 6000);
+                }
             }
         }
         showSaved();

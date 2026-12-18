@@ -41,6 +41,17 @@ function monthName(yyyymm) {
     return names[parseInt(m, 10) - 1] + ' ' + y;
 }
 
+// Escapar texto antes de meterlo en innerHTML (nombres con <, ", & etc.)
+function escapeHtml(s) {
+    if (s == null) return '';
+    return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // Etiqueta amigable con icono para medios de pago
 function medioLabel(m) {
     const map = {
@@ -104,10 +115,31 @@ function openModal(modalId) {
 }
 
 function closeModal() {
+    // Si había una confirmación pendiente, se toma como "no"
+    const confirmEl = document.getElementById('modalConfirm');
+    if (confirmEl && confirmEl.classList.contains('open')) {
+        const resolve = AppState.confirmResolve;
+        AppState.confirmResolve = () => {};
+        resolve(false);
+    }
     const overlay = document.getElementById('modalOverlay');
     if (overlay) overlay.classList.remove('open');
     document.querySelectorAll('.modal').forEach(m => m.classList.remove('open'));
     document.body.style.overflow = '';
+}
+
+// Cierra solo la confirmación: si había un formulario abierto debajo, queda abierto
+function closeConfirm(result) {
+    const confirmEl = document.getElementById('modalConfirm');
+    if (confirmEl) confirmEl.classList.remove('open');
+    if (!document.querySelector('.modal.open')) {
+        const overlay = document.getElementById('modalOverlay');
+        if (overlay) overlay.classList.remove('open');
+        document.body.style.overflow = '';
+    }
+    const resolve = AppState.confirmResolve;
+    AppState.confirmResolve = () => {};
+    resolve(result);
 }
 
 // Cuadro de confirmación nativo e intuitivo
@@ -130,6 +162,7 @@ window.monthStartISO = monthStartISO;
 window.daysAgoISO = daysAgoISO;
 window.monthName = monthName;
 window.medioLabel = medioLabel;
+window.escapeHtml = escapeHtml;
 window.showToast = showToast;
 window.showSaving = showSaving;
 window.showSaved = showSaved;
@@ -137,3 +170,4 @@ window.showSaveError = showSaveError;
 window.openModal = openModal;
 window.closeModal = closeModal;
 window.showConfirm = showConfirm;
+window.closeConfirm = closeConfirm;

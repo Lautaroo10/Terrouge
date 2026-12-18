@@ -65,13 +65,13 @@ async function loadDashboard() {
         if (outOfStock.length > 0) {
             alertsHtml += `<div class="alert-banner alert-danger">
                 <span class="alert-icon">🚨</span>
-                <div><strong>Sin stock:</strong> ${outOfStock.map(p => p.nombre).join(', ')}</div>
+                <div><strong>Sin stock:</strong> ${outOfStock.map(p => escapeHtml(p.nombre)).join(', ')}</div>
             </div>`;
         }
         if (lowStock.length > 0) {
             alertsHtml += `<div class="alert-banner alert-warning">
                 <span class="alert-icon">⚠️</span>
-                <div><strong>Stock bajo:</strong> ${lowStock.map(p => `${p.nombre} (${p.stock_actual} uds)`).join(', ')}</div>
+                <div><strong>Stock bajo:</strong> ${lowStock.map(p => `${escapeHtml(p.nombre)} (${p.stock_actual} uds)`).join(', ')}</div>
             </div>`;
         }
         const lowStockAlertsEl = document.getElementById('lowStockAlerts');
@@ -100,7 +100,7 @@ async function loadDashboard() {
                 topSellersListEl.innerHTML = topSellers.map((t, i) =>
                     `<div class="top-seller-item">
                         <div class="top-seller-rank">${i + 1}</div>
-                        <div class="top-seller-name">${t.nombre}</div>
+                        <div class="top-seller-name">${escapeHtml(t.nombre)}</div>
                         <div class="top-seller-qty">${t.total} uds</div>
                     </div>`
                 ).join('');

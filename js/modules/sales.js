@@ -2,22 +2,48 @@
 // TERROUGE — Módulo de Ventas
 // ============================================================
 
+const SALES_LIST_LIMIT = 100;
+
+// Suma de todas las ventas activas del período, sin el límite del listado.
+// Pagina de a 1000 porque Supabase devuelve como máximo 1000 filas por consulta.
+async function fetchSalesPeriodTotals(from, to) {
+    const pageSize = 1000;
+    let total = 0;
+    let count = 0;
+    for (let page = 0; ; page++) {
+        let q = supabase.from('ventas').select('precio_total').eq('anulada', false);
+        if (from) q = q.gte('fecha', from);
+        if (to) q = q.lte('fecha', to);
+        const { data, error } = await q.order('id').range(page * pageSize, (page + 1) * pageSize - 1);
+        if (error) throw error;
+        (data || []).forEach(v => { total += Number(v.precio_total); });
+        count += (data || []).length;
+        if (!data || data.length < pageSize) break;
+    }
+    return { total, count };
+}
+
 async function loadSales() {
     try {
         const from = document.getElementById('ventasFilterFrom')?.value;
         const to = document.getElementById('ventasFilterTo')?.value;
 
         let query = supabase.from('ventas')
-            .select('*, productos(nombre, categorias(nombre)), ubicaciones(nombre)')
+            .select('*, productos(nombre, categorias(nombre)), ubicaciones(nombre)', { count: 'exact' })
             .order('fecha', { ascending: false })
             .order('created_at', { ascending: false });
 
         if (from) query = query.gte('fecha', from);
         if (to) query = query.lte('fecha', to);
 
-        const { data, error } = await query.limit(100);
-        if (error) throw error;
-        AppState.allSales = data || [];
+        const [listRes, totals] = await Promise.all([
+            query.limit(SALES_LIST_LIMIT),
+            fetchSalesPeriodTotals(from, to)
+        ]);
+        if (listRes.error) throw listRes.error;
+        AppState.allSales = listRes.data || [];
+        AppState.salesPeriodTotal = totals.total;
+        AppState.salesPeriodCount = listRes.count ?? AppState.allSales.length;
         renderSales();
 
         // Cargar productos actualizados si no están en memoria
@@ -40,26 +66,40 @@ function renderSales() {
     const totalBar = document.getElementById('salesTotalBar');
     if (!el) return;
 
-    const activeSales = AppState.allSales.filter(s => !s.anulada);
+    const limitNote = document.getElementById('salesLimitNote');
 
     if (AppState.allSales.length === 0) {
         el.innerHTML = '<div class="empty-state"><div class="empty-icon">🛒</div><p>No hay ventas registradas</p></div>';
         if (totalBar) totalBar.style.display = 'none';
+        if (limitNote) limitNote.style.display = 'none';
         return;
     }
 
-    const total = activeSales.reduce((s, v) => s + Number(v.precio_total), 0);
+    // El total sale de todas las ventas del período, no solo de las que se listan
+    const total = AppState.salesPeriodTotal ?? AppState.allSales
+        .filter(s => !s.anulada)
+        .reduce((s, v) => s + Number(v.precio_total), 0);
     if (totalBar) {
         totalBar.style.display = 'flex';
         const totalValEl = document.getElementById('salesTotalValue');
         if (totalValEl) totalValEl.textContent = formatMoney(total);
     }
 
+    if (limitNote) {
+        const totalCount = AppState.salesPeriodCount || 0;
+        if (totalCount > AppState.allSales.length) {
+            limitNote.textContent = `Se muestran las ${AppState.allSales.length} ventas más recientes de ${totalCount}. El total incluye todas. Achicá las fechas para ver las demás.`;
+            limitNote.style.display = 'block';
+        } else {
+            limitNote.style.display = 'none';
+        }
+    }
+
     el.innerHTML = AppState.allSales.map(v => {
-        const ubicNombre = v.ubicaciones?.nombre;
+        const ubicNombre = v.ubicaciones?.nombre ? escapeHtml(v.ubicaciones.nombre) : '';
         return `<div class="card sale-card ${v.anulada ? 'anulada' : ''}">
             <div class="sale-header">
-                <div class="sale-product">${v.productos?.nombre || '?'}</div>
+                <div class="sale-product">${escapeHtml(v.productos?.nombre || '?')}</div>
                 <div class="sale-total">${formatMoney(v.precio_total)}</div>
             </div>
             <div class="sale-details">
@@ -67,7 +107,7 @@ function renderSales() {
                 <span class="sale-detail">📦 ${v.cantidad} uds × ${formatMoney(v.precio_unitario)}</span>
                 <span class="sale-detail">${medioLabel(v.medio_pago)}</span>
                 ${ubicNombre ? `<span class="sale-detail">📍 ${ubicNombre}</span>` : ''}
-                ${v.cliente ? `<span class="sale-detail">👤 ${v.cliente}</span>` : ''}
+                ${v.cliente ? `<span class="sale-detail">👤 ${escapeHtml(v.cliente)}</span>` : ''}
             </div>
             ${!v.anulada ? `<div class="sale-actions">
                 <button class="btn btn-sm btn-secondary" onclick="openEditSaleModal('${v.id}')">✏️ Editar</button>
@@ -115,10 +155,10 @@ function getSaleProductOptionsHtml(selectedId) {
         AppState.allCategories.forEach(cat => {
             const prodsInCat = AppState.allProducts.filter(p => p.categoria_id === cat.id);
             if (prodsInCat.length > 0) {
-                html += `<optgroup label="📂 ${cat.nombre}">`;
+                html += `<optgroup label="📂 ${escapeHtml(cat.nombre)}">`;
                 prodsInCat.forEach(p => {
                     const isSel = p.id === selectedId ? 'selected' : '';
-                    html += `<option value="${p.id}" data-price="${p.precio_venta}" data-stock="${p.stock_actual}" ${isSel}>${p.nombre} (stock: ${p.stock_actual})</option>`;
+                    html += `<option value="${p.id}" data-price="${p.precio_venta}" data-stock="${p.stock_actual}" ${isSel}>${escapeHtml(p.nombre)} (stock: ${p.stock_actual})</option>`;
                 });
                 html += `</optgroup>`;
             }
@@ -129,14 +169,14 @@ function getSaleProductOptionsHtml(selectedId) {
             html += `<optgroup label="📦 Sin categoría">`;
             withoutCat.forEach(p => {
                 const isSel = p.id === selectedId ? 'selected' : '';
-                html += `<option value="${p.id}" data-price="${p.precio_venta}" data-stock="${p.stock_actual}" ${isSel}>${p.nombre} (stock: ${p.stock_actual})</option>`;
+                html += `<option value="${p.id}" data-price="${p.precio_venta}" data-stock="${p.stock_actual}" ${isSel}>${escapeHtml(p.nombre)} (stock: ${p.stock_actual})</option>`;
             });
             html += `</optgroup>`;
         }
     } else {
         html += AppState.allProducts.map(p => {
             const isSel = p.id === selectedId ? 'selected' : '';
-            return `<option value="${p.id}" data-price="${p.precio_venta}" data-stock="${p.stock_actual}" ${isSel}>${p.nombre} (stock: ${p.stock_actual})</option>`;
+            return `<option value="${p.id}" data-price="${p.precio_venta}" data-stock="${p.stock_actual}" ${isSel}>${escapeHtml(p.nombre)} (stock: ${p.stock_actual})</option>`;
         }).join('');
     }
 
@@ -249,23 +289,33 @@ async function saveSale(e) {
         return;
     }
 
-    // Advertencia de stock
+    // Advertencia de stock (al crear y al editar)
     const prod = AppState.allProducts.find(p => p.id === producto_id);
-    if (prod && !id) {
-        // Verificar stock por ubicación si se eligió una
+    if (prod) {
+        // Si se edita, la venta original ya descontó stock: lo devolvemos al cálculo
+        // cuando es el mismo producto (y el mismo lugar, para el stock por lugar).
+        const original = id ? AppState.allSales.find(s => s.id === id) : null;
+        const origActiva = original && !original.anulada && original.producto_id === producto_id;
+        const devueltoTotal = origActiva ? original.cantidad : 0;
+        const devueltoLugar = origActiva && (original.ubicacion_id || null) === ubicacion_id ? original.cantidad : 0;
+
+        let disponible;
+        let dondeTxt;
         if (ubicacion_id && window.getStockEnUbicacion) {
-            const stockEnUbic = window.getStockEnUbicacion(producto_id, ubicacion_id);
-            const ubicName = AppState.allUbicaciones.find(u => u.id === ubicacion_id)?.nombre || '';
-            if (cantidad > stockEnUbic) {
-                const ok = await showConfirm(
-                    `Solo hay ${stockEnUbic} unidades de "${prod.nombre}" en ${ubicName}. ¿Querés registrar la venta igual?`,
-                    'Sí, registrar'
-                );
-                if (!ok) return;
-            }
-        } else if (cantidad > prod.stock_actual) {
+            disponible = window.getStockEnUbicacion(producto_id, ubicacion_id) + devueltoLugar;
+            dondeTxt = `en ${AppState.allUbicaciones.find(u => u.id === ubicacion_id)?.nombre || 'ese lugar'}`;
+        } else if ((AppState.allUbicaciones || []).length > 0 && window.getStockSinAsignar) {
+            // Sin lugar elegido: la venta sale del stock que no está en ningún lugar
+            disponible = window.getStockSinAsignar(producto_id) + devueltoLugar;
+            dondeTxt = 'sin lugar asignado (elegí el lugar de donde sale para descontarlo de ahí)';
+        } else {
+            disponible = prod.stock_actual + devueltoTotal;
+            dondeTxt = 'en stock';
+        }
+
+        if (cantidad > disponible) {
             const ok = await showConfirm(
-                `Solo hay ${prod.stock_actual} unidades de "${prod.nombre}" en stock. ¿Querés registrar la venta igual?`,
+                `Solo hay ${Math.max(0, disponible)} unidades de "${prod.nombre}" ${dondeTxt}. ¿Querés registrar la venta igual?`,
                 'Sí, registrar'
             );
             if (!ok) return;

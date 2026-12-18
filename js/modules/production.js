@@ -39,9 +39,9 @@ function renderProduction() {
         <div class="card prod-card">
             <div class="prod-qty">+${p.cantidad}</div>
             <div class="prod-info">
-                <div class="prod-name">${p.productos?.nombre || '?'}</div>
-                <div class="prod-date">📅 ${formatDate(p.fecha)}${ubicNombre ? ` · 📍 ${ubicNombre}` : ''}</div>
-                ${p.notas ? `<div class="prod-notes">${p.notas}</div>` : ''}
+                <div class="prod-name">${escapeHtml(p.productos?.nombre || '?')}</div>
+                <div class="prod-date">📅 ${formatDate(p.fecha)}${ubicNombre ? ` · 📍 ${escapeHtml(ubicNombre)}` : ''}</div>
+                ${p.notas ? `<div class="prod-notes">${escapeHtml(p.notas)}</div>` : ''}
             </div>
             <button class="btn btn-icon btn-danger" onclick="deleteProduction('${p.id}')" title="Borrar">🗑️</button>
         </div>
@@ -84,7 +84,7 @@ async function openProductionModal() {
     const catSel = document.getElementById('prodProdCategoria');
     if (catSel) {
         catSel.innerHTML = '<option value="">Todas las categorías</option>' +
-            (AppState.allCategories || []).map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+            (AppState.allCategories || []).map(c => `<option value="${c.id}">${escapeHtml(c.nombre)}</option>`).join('');
         catSel.value = '';
     }
 
@@ -126,9 +126,9 @@ function renderProductionProductOptions(catId) {
         AppState.allCategories.forEach(cat => {
             const prodsInCat = filtered.filter(p => p.categoria_id === cat.id);
             if (prodsInCat.length > 0) {
-                html += `<optgroup label="📂 ${cat.nombre}">`;
+                html += `<optgroup label="📂 ${escapeHtml(cat.nombre)}">`;
                 prodsInCat.forEach(p => {
-                    html += `<option value="${p.id}">${p.nombre} (stock actual: ${p.stock_actual})</option>`;
+                    html += `<option value="${p.id}">${escapeHtml(p.nombre)} (stock actual: ${p.stock_actual})</option>`;
                 });
                 html += `</optgroup>`;
             }
@@ -139,7 +139,7 @@ function renderProductionProductOptions(catId) {
         if (withoutCat.length > 0) {
             html += `<optgroup label="📦 Sin categoría">`;
             withoutCat.forEach(p => {
-                html += `<option value="${p.id}">${p.nombre} (stock actual: ${p.stock_actual})</option>`;
+                html += `<option value="${p.id}">${escapeHtml(p.nombre)} (stock actual: ${p.stock_actual})</option>`;
             });
             html += `</optgroup>`;
         }
@@ -148,7 +148,7 @@ function renderProductionProductOptions(catId) {
     } else {
         // Categoría específica seleccionada
         sel.innerHTML = '<option value="">Elegí un producto</option>' +
-            filtered.map(p => `<option value="${p.id}">${p.nombre} (stock actual: ${p.stock_actual})</option>`).join('');
+            filtered.map(p => `<option value="${p.id}">${escapeHtml(p.nombre)} (stock actual: ${p.stock_actual})</option>`).join('');
     }
     sel.value = '';
 }

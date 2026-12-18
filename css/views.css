@@ -411,6 +411,19 @@
     gap: 3px;
 }
 
+.badge-ubicacion.badge-sin-asignar {
+    background: var(--pergamino);
+    color: var(--ceniza);
+    border-color: rgba(138, 126, 110, 0.3);
+}
+
+.badge-ubicacion.badge-negativo {
+    background: var(--error-fondo);
+    color: var(--error);
+    border-color: rgba(181, 69, 58, 0.35);
+    font-weight: 600;
+}
+
 .ubicacion-item {
     display: flex;
     align-items: center;
