@@ -151,6 +151,7 @@
             <div class="tab-bar">
                 <button class="tab-btn active" onclick="switchStockTab('productos')">Productos</button>
                 <button class="tab-btn" onclick="switchStockTab('categorias')">Categorías</button>
+                <button class="tab-btn" onclick="switchStockTab('ubicaciones')">Lugares</button>
             </div>
 
             <!-- Tab: Productos -->
@@ -158,15 +159,23 @@
                 <div class="search-bar">
                     <input type="text" class="search-input" id="productSearch" placeholder="🔍 Buscar producto...">
                     <select class="filter-select" id="productCategoryFilter">
-                        <option value="">Todas</option>
+                        <option value="">Todas las categorías</option>
+                    </select>
+                    <select class="filter-select" id="productUbicacionFilter">
+                        <option value="">📍 Todos los lugares</option>
                     </select>
                 </div>
                 <div id="productList">
                     <div class="loading-spinner"><div class="spinner"></div></div>
                 </div>
-                <button class="btn btn-primary btn-block" onclick="openProductModal()" style="margin-top:12px">
-                    ➕ Agregar producto
-                </button>
+                <div style="display:flex;gap:8px;margin-top:12px">
+                    <button class="btn btn-primary" onclick="openProductModal()" style="flex:1">
+                        ➕ Agregar producto
+                    </button>
+                    <button class="btn btn-secondary" onclick="openTransferModal()" title="Mover stock entre lugares" style="flex:1">
+                        ↔️ Mover stock
+                    </button>
+                </div>
             </div>
 
             <!-- Tab: Categorías -->
@@ -177,6 +186,21 @@
                 <button class="btn btn-primary btn-block" onclick="openCategoryModal()" style="margin-top:12px">
                     ➕ Agregar categoría
                 </button>
+            </div>
+
+            <!-- Tab: Ubicaciones / Lugares -->
+            <div id="stockUbicaciones" style="display:none">
+                <div id="ubicacionList">
+                    <div class="loading-spinner"><div class="spinner"></div></div>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:12px">
+                    <button class="btn btn-primary" onclick="openUbicacionModal()" style="flex:1">
+                        ➕ Agregar lugar
+                    </button>
+                    <button class="btn btn-secondary" onclick="openTransferModal()" style="flex:1">
+                        ↔️ Mover stock
+                    </button>
+                </div>
             </div>
         </section>
 
@@ -225,12 +249,15 @@
         <section id="pageReportes" class="page">
             <h1 class="page-title">Reportes</h1>
 
-            <!-- Filtros de fecha y categoría -->
+            <!-- Filtros de fecha, categoría y lugar -->
             <div class="report-filters">
                 <input type="date" id="reportFrom">
                 <input type="date" id="reportTo">
                 <select id="reportCategory">
                     <option value="">Todas las categorías</option>
+                </select>
+                <select id="reportUbicacion">
+                    <option value="">Todos los lugares</option>
                 </select>
                 <button class="btn btn-sm btn-primary" onclick="loadReport()">Ver reporte</button>
             </div>
@@ -368,6 +395,14 @@
                     <div class="form-hint">Te aviso cuando baje de acá</div>
                 </div>
             </div>
+            <div class="form-group" id="prodUbicacionInicialGroup">
+                <label class="form-label">Lugar del stock inicial</label>
+                <select class="form-select" id="prodUbicacionInicial">
+                    <option value="">Elegí un lugar (opcional)</option>
+                </select>
+                <div class="form-hint">Asigna el stock inicial a este lugar</div>
+            </div>
+            <div id="prodUbicacionResumen" style="display:none"></div>
             <div class="form-actions">
                 <button type="button" class="btn btn-secondary" onclick="closeModal()" style="flex:1">Cancelar</button>
                 <button type="submit" class="btn btn-primary" style="flex:1">Guardar</button>
@@ -389,6 +424,13 @@
                     <option value="">Elegí un producto</option>
                 </select>
                 <div class="form-hint" id="ventaStockHint"></div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">¿Desde qué lugar sale? (opcional)</label>
+                <select class="form-select" id="ventaUbicacion" onchange="onSaleUbicacionChange()">
+                    <option value="">Elegí un lugar</option>
+                </select>
+                <div class="form-hint" id="ventaUbicacionStockHint"></div>
             </div>
             <div class="form-row">
                 <div class="form-group">
@@ -461,6 +503,13 @@
                     <label class="form-label">Fecha</label>
                     <input type="date" class="form-input" id="prodProdFecha">
                 </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">¿A qué lugar va? (opcional)</label>
+                <select class="form-select" id="prodProdUbicacion">
+                    <option value="">Elegí un lugar</option>
+                </select>
+                <div class="form-hint">Suma las unidades al stock de este lugar</div>
             </div>
             <div class="form-group">
                 <label class="form-label">Notas (opcional)</label>
@@ -539,6 +588,64 @@
             </div>
         </form>
     </div>
+
+    <!-- Modal: Ubicación -->
+    <div id="modalUbicacion" class="modal">
+        <div class="modal-header">
+            <div class="modal-title" id="ubicModalTitle">Nuevo lugar</div>
+            <button class="modal-close" onclick="closeModal()">✕</button>
+        </div>
+        <form id="ubicacionForm" onsubmit="saveUbicacion(event)">
+            <input type="hidden" id="ubicId">
+            <div class="form-group">
+                <label class="form-label">Nombre del lugar *</label>
+                <input type="text" class="form-input" id="ubicNombre" required placeholder="Ej: Casona, La Unidad, etc.">
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeModal()" style="flex:1">Cancelar</button>
+                <button type="submit" class="btn btn-primary" style="flex:1">Guardar lugar</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Modal: Mover / Transferir Stock entre Lugares -->
+    <div id="modalTransfer" class="modal">
+        <div class="modal-header">
+            <div class="modal-title">↔️ Mover stock entre lugares</div>
+            <button class="modal-close" onclick="closeModal()">✕</button>
+        </div>
+        <form id="transferForm" onsubmit="saveTransfer(event)">
+            <div class="form-group">
+                <label class="form-label">Producto *</label>
+                <select class="form-select" id="transProducto" required onchange="onTransferProductChange()">
+                    <option value="">Elegí un producto</option>
+                </select>
+                <div class="form-hint" id="transStockHint"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Desde (Origen) *</label>
+                    <select class="form-select" id="transOrigen" required onchange="onTransferOriginChange()">
+                        <option value="">Elegí lugar de origen</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Hacia (Destino) *</label>
+                    <select class="form-select" id="transDestino" required>
+                        <option value="">Elegí lugar de destino</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Cantidad a mover *</label>
+                <input type="number" class="form-input" id="transCantidad" required min="1" value="1">
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeModal()" style="flex:1">Cancelar</button>
+                <button type="submit" class="btn btn-primary" style="flex:1">Mover stock</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 <!-- Contenedor flotante de notificaciones -->
@@ -559,6 +666,7 @@
 <script src="js/modules/navigation.js"></script>
 <script src="js/modules/dashboard.js"></script>
 <script src="js/modules/categories.js"></script>
+<script src="js/modules/locations.js"></script>
 <script src="js/modules/stock.js"></script>
 <script src="js/modules/sales.js"></script>
 <script src="js/modules/production.js"></script>

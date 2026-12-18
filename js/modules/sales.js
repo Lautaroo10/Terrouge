@@ -8,7 +8,7 @@ async function loadSales() {
         const to = document.getElementById('ventasFilterTo')?.value;
 
         let query = supabase.from('ventas')
-            .select('*, productos(nombre, categorias(nombre))')
+            .select('*, productos(nombre, categorias(nombre)), ubicaciones(nombre)')
             .order('fecha', { ascending: false })
             .order('created_at', { ascending: false });
 
@@ -56,6 +56,7 @@ function renderSales() {
     }
 
     el.innerHTML = AppState.allSales.map(v => {
+        const ubicNombre = v.ubicaciones?.nombre;
         return `<div class="card sale-card ${v.anulada ? 'anulada' : ''}">
             <div class="sale-header">
                 <div class="sale-product">${v.productos?.nombre || '?'}</div>
@@ -65,6 +66,7 @@ function renderSales() {
                 <span class="sale-detail">📅 ${formatDate(v.fecha)}</span>
                 <span class="sale-detail">📦 ${v.cantidad} uds × ${formatMoney(v.precio_unitario)}</span>
                 <span class="sale-detail">${medioLabel(v.medio_pago)}</span>
+                ${ubicNombre ? `<span class="sale-detail">📍 ${ubicNombre}</span>` : ''}
                 ${v.cliente ? `<span class="sale-detail">👤 ${v.cliente}</span>` : ''}
             </div>
             ${!v.anulada ? `<div class="sale-actions">
@@ -85,11 +87,19 @@ function openSaleModal() {
     document.getElementById('ventaCliente').value = '';
     document.getElementById('ventaTotal').textContent = '$0';
     document.getElementById('ventaStockHint').textContent = '';
+    const ubicHint = document.getElementById('ventaUbicacionStockHint');
+    if (ubicHint) ubicHint.textContent = '';
 
     // Llenar select de productos agrupados por categoría
     const sel = document.getElementById('ventaProducto');
     sel.innerHTML = getSaleProductOptionsHtml('');
     sel.value = '';
+
+    // Llenar select de ubicaciones
+    const ubicSel = document.getElementById('ventaUbicacion');
+    if (ubicSel && window.getUbicacionOptionsHtml) {
+        ubicSel.innerHTML = window.getUbicacionOptionsHtml('', true);
+    }
 
     openModal('modalVenta');
 }
@@ -149,7 +159,16 @@ function openEditSaleModal(id) {
     document.getElementById('ventaFecha').value = sale.fecha;
     document.getElementById('ventaMedio').value = sale.medio_pago;
     document.getElementById('ventaCliente').value = sale.cliente || '';
+
+    // Ubicación
+    const ubicSel = document.getElementById('ventaUbicacion');
+    if (ubicSel && window.getUbicacionOptionsHtml) {
+        ubicSel.innerHTML = window.getUbicacionOptionsHtml(sale.ubicacion_id || '', true);
+        ubicSel.value = sale.ubicacion_id || '';
+    }
+
     updateSaleTotal();
+    onSaleUbicacionChange();
 
     openModal('modalVenta');
 }
@@ -161,10 +180,46 @@ function onSaleProductChange() {
         const price = opt.getAttribute('data-price');
         const stock = opt.getAttribute('data-stock');
         document.getElementById('ventaPrecio').value = price;
-        document.getElementById('ventaStockHint').textContent = `Stock disponible: ${stock} unidades`;
+
+        // Mostrar stock total y por ubicación
+        let hint = `Stock total: ${stock} uds`;
+        if (window.getStockUbicacionResumen) {
+            const resumen = window.getStockUbicacionResumen(opt.value);
+            if (resumen) hint += ` (${resumen})`;
+        }
+        document.getElementById('ventaStockHint').textContent = hint;
         updateSaleTotal();
+        onSaleUbicacionChange();
     } else {
         document.getElementById('ventaStockHint').textContent = '';
+        const ubicHint = document.getElementById('ventaUbicacionStockHint');
+        if (ubicHint) ubicHint.textContent = '';
+    }
+}
+
+function onSaleUbicacionChange() {
+    const selProd = document.getElementById('ventaProducto');
+    const selUbic = document.getElementById('ventaUbicacion');
+    const hintEl = document.getElementById('ventaUbicacionStockHint');
+    if (!hintEl) return;
+
+    const prodId = selProd?.value;
+    const ubicId = selUbic?.value;
+
+    if (!prodId || !ubicId) {
+        hintEl.textContent = '';
+        return;
+    }
+
+    const ubic = (AppState.allUbicaciones || []).find(u => u.id === ubicId);
+    const ubicName = ubic ? ubic.nombre : 'Lugar';
+    const stockEnUbic = window.getStockEnUbicacion ? window.getStockEnUbicacion(prodId, ubicId) : 0;
+
+    hintEl.textContent = `📍 Stock disponible en ${ubicName}: ${stockEnUbic} unidad${stockEnUbic !== 1 ? 'es' : ''}`;
+    if (stockEnUbic <= 0) {
+        hintEl.style.color = 'var(--error)';
+    } else {
+        hintEl.style.color = 'var(--ceniza)';
     }
 }
 
@@ -183,6 +238,7 @@ async function saveSale(e) {
     const fecha = document.getElementById('ventaFecha').value;
     const medio_pago = document.getElementById('ventaMedio').value;
     const cliente = document.getElementById('ventaCliente').value.trim();
+    const ubicacion_id = document.getElementById('ventaUbicacion')?.value || null;
 
     if (!producto_id || !cantidad || isNaN(precio_unitario) || !fecha) {
         showToast('Completá todos los campos obligatorios', 'warning');
@@ -196,7 +252,18 @@ async function saveSale(e) {
     // Advertencia de stock
     const prod = AppState.allProducts.find(p => p.id === producto_id);
     if (prod && !id) {
-        if (cantidad > prod.stock_actual) {
+        // Verificar stock por ubicación si se eligió una
+        if (ubicacion_id && window.getStockEnUbicacion) {
+            const stockEnUbic = window.getStockEnUbicacion(producto_id, ubicacion_id);
+            const ubicName = AppState.allUbicaciones.find(u => u.id === ubicacion_id)?.nombre || '';
+            if (cantidad > stockEnUbic) {
+                const ok = await showConfirm(
+                    `Solo hay ${stockEnUbic} unidades de "${prod.nombre}" en ${ubicName}. ¿Querés registrar la venta igual?`,
+                    'Sí, registrar'
+                );
+                if (!ok) return;
+            }
+        } else if (cantidad > prod.stock_actual) {
             const ok = await showConfirm(
                 `Solo hay ${prod.stock_actual} unidades de "${prod.nombre}" en stock. ¿Querés registrar la venta igual?`,
                 'Sí, registrar'
@@ -211,12 +278,12 @@ async function saveSale(e) {
     try {
         if (id) {
             const { error } = await supabase.from('ventas').update({
-                producto_id, cantidad, precio_unitario, precio_total, fecha, medio_pago, cliente: cliente || null
+                producto_id, cantidad, precio_unitario, precio_total, fecha, medio_pago, cliente: cliente || null, ubicacion_id: ubicacion_id || null
             }).eq('id', id);
             if (error) throw error;
         } else {
             const { error } = await supabase.from('ventas').insert({
-                user_id: AppState.currentUser.id, producto_id, cantidad, precio_unitario, precio_total, fecha, medio_pago, cliente: cliente || null
+                user_id: AppState.currentUser.id, producto_id, cantidad, precio_unitario, precio_total, fecha, medio_pago, cliente: cliente || null, ubicacion_id: ubicacion_id || null
             });
             if (error) throw error;
         }
@@ -228,6 +295,7 @@ async function saveSale(e) {
         // Actualizar stock de productos en memoria
         const { data: prods } = await supabase.from('productos').select('*, categorias(nombre)').order('nombre');
         AppState.allProducts = prods || [];
+        if (window.loadStockUbicacion) await window.loadStockUbicacion();
     } catch (e) {
         showSaveError();
         showToast('Error al guardar la venta. Intentá de nuevo.', 'error');
@@ -254,6 +322,7 @@ async function annulSale(id) {
 
         const { data: prods } = await supabase.from('productos').select('*, categorias(nombre)').order('nombre');
         AppState.allProducts = prods || [];
+        if (window.loadStockUbicacion) await window.loadStockUbicacion();
     } catch (e) {
         showSaveError();
         showToast('Error al anular la venta', 'error');
@@ -274,6 +343,7 @@ async function reactivateSale(id) {
 
         const { data: prods } = await supabase.from('productos').select('*, categorias(nombre)').order('nombre');
         AppState.allProducts = prods || [];
+        if (window.loadStockUbicacion) await window.loadStockUbicacion();
     } catch (e) {
         showSaveError();
         showToast('Error al reactivar la venta', 'error');
@@ -287,6 +357,7 @@ window.renderSales = renderSales;
 window.openSaleModal = openSaleModal;
 window.openEditSaleModal = openEditSaleModal;
 window.onSaleProductChange = onSaleProductChange;
+window.onSaleUbicacionChange = onSaleUbicacionChange;
 window.updateSaleTotal = updateSaleTotal;
 window.saveSale = saveSale;
 window.annulSale = annulSale;

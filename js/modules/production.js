@@ -5,7 +5,7 @@
 async function loadProductionHistory() {
     try {
         const { data, error } = await supabase.from('produccion')
-            .select('*, productos(nombre)')
+            .select('*, productos(nombre), ubicaciones(nombre)')
             .order('fecha', { ascending: false })
             .order('created_at', { ascending: false })
             .limit(100);
@@ -33,17 +33,20 @@ function renderProduction() {
         return;
     }
 
-    el.innerHTML = AppState.allProduction.map(p => `
+    el.innerHTML = AppState.allProduction.map(p => {
+        const ubicNombre = p.ubicaciones?.nombre;
+        return `
         <div class="card prod-card">
             <div class="prod-qty">+${p.cantidad}</div>
             <div class="prod-info">
                 <div class="prod-name">${p.productos?.nombre || '?'}</div>
-                <div class="prod-date">📅 ${formatDate(p.fecha)}</div>
+                <div class="prod-date">📅 ${formatDate(p.fecha)}${ubicNombre ? ` · 📍 ${ubicNombre}` : ''}</div>
                 ${p.notas ? `<div class="prod-notes">${p.notas}</div>` : ''}
             </div>
             <button class="btn btn-icon btn-danger" onclick="deleteProduction('${p.id}')" title="Borrar">🗑️</button>
         </div>
-    `).join('');
+    `;
+    }).join('');
 }
 
 async function openProductionModal() {
@@ -70,6 +73,12 @@ async function openProductionModal() {
     document.getElementById('prodProdCantidad').value = 1;
     document.getElementById('prodProdFecha').value = todayISO();
     document.getElementById('prodProdNotas').value = '';
+
+    // Cargar ubicaciones en el selector
+    const ubicSel = document.getElementById('prodProdUbicacion');
+    if (ubicSel && window.getUbicacionOptionsHtml) {
+        ubicSel.innerHTML = window.getUbicacionOptionsHtml('', true);
+    }
 
     // 3. Cargar opciones en el selector de categorías
     const catSel = document.getElementById('prodProdCategoria');
@@ -150,6 +159,7 @@ async function saveProduction(e) {
     const cantidad = parseInt(document.getElementById('prodProdCantidad').value, 10);
     const fecha = document.getElementById('prodProdFecha').value;
     const notas = document.getElementById('prodProdNotas').value.trim();
+    const ubicacion_id = document.getElementById('prodProdUbicacion')?.value || null;
 
     if (!producto_id || !cantidad || !fecha) {
         showToast('Completá todos los campos obligatorios', 'warning');
@@ -167,7 +177,8 @@ async function saveProduction(e) {
             producto_id,
             cantidad,
             fecha,
-            notas: notas || null
+            notas: notas || null,
+            ubicacion_id: ubicacion_id || null
         });
         if (error) throw error;
         showSaved();
@@ -178,6 +189,7 @@ async function saveProduction(e) {
         // Actualizar stock de productos
         const { data: prods } = await supabase.from('productos').select('*, categorias(nombre)').order('nombre');
         AppState.allProducts = prods || [];
+        if (window.loadStockUbicacion) await window.loadStockUbicacion();
     } catch (e) {
         showSaveError();
         showToast('Error al registrar la producción. Intentá de nuevo.', 'error');
@@ -204,6 +216,7 @@ async function deleteProduction(id) {
 
         const { data: prods } = await supabase.from('productos').select('*, categorias(nombre)').order('nombre');
         AppState.allProducts = prods || [];
+        if (window.loadStockUbicacion) await window.loadStockUbicacion();
     } catch (e) {
         showSaveError();
         showToast('Error al borrar el registro', 'error');

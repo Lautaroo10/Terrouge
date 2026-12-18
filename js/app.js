@@ -9,9 +9,12 @@ async function initApp() {
     if (loginScreen) loginScreen.style.display = 'none';
     if (appContainer) appContainer.style.display = 'block';
 
-    // 1. Asegurar categorías por defecto
+    // 1. Asegurar categorías y ubicaciones por defecto
     if (window.ensureDefaultCategories) {
         await window.ensureDefaultCategories();
+    }
+    if (window.ensureDefaultUbicaciones) {
+        await window.ensureDefaultUbicaciones();
     }
 
     // 2. Cargar panel de inicio
@@ -64,8 +67,10 @@ async function init() {
     // 3. Listeners de búsqueda y filtrado de stock
     const productSearch = document.getElementById('productSearch');
     const productCategoryFilter = document.getElementById('productCategoryFilter');
+    const productUbicacionFilter = document.getElementById('productUbicacionFilter');
     if (productSearch) productSearch.addEventListener('input', window.renderProducts);
     if (productCategoryFilter) productCategoryFilter.addEventListener('change', window.renderProducts);
+    if (productUbicacionFilter) productUbicacionFilter.addEventListener('change', window.renderProducts);
 
     // 4. Fechas por defecto en filtros
     const vFrom = document.getElementById('ventasFilterFrom');

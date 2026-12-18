@@ -6,14 +6,28 @@ async function loadReport() {
     const from = document.getElementById('reportFrom')?.value || daysAgoISO(180);
     const to = document.getElementById('reportTo')?.value || todayISO();
     const catId = document.getElementById('reportCategory')?.value;
+    const ubicId = document.getElementById('reportUbicacion')?.value;
+
+    // Actualizar select de ubicaciones en reportes si aún no tiene opciones
+    const repUbicSel = document.getElementById('reportUbicacion');
+    if (repUbicSel && repUbicSel.options.length <= 1 && AppState.allUbicaciones && AppState.allUbicaciones.length > 0) {
+        const cur = repUbicSel.value;
+        repUbicSel.innerHTML = '<option value="">Todos los lugares</option>' +
+            AppState.allUbicaciones.map(u => `<option value="${u.id}">📍 ${u.nombre}</option>`).join('');
+        repUbicSel.value = cur;
+    }
 
     try {
         let query = supabase.from('ventas')
-            .select('*, productos(nombre, costo_produccion, categoria_id)')
+            .select('*, productos(nombre, costo_produccion, categoria_id), ubicaciones(nombre)')
             .eq('anulada', false)
             .gte('fecha', from)
             .lte('fecha', to)
             .order('fecha');
+
+        if (ubicId) {
+            query = query.eq('ubicacion_id', ubicId);
+        }
 
         const { data, error } = await query;
         if (error) throw error;
@@ -118,9 +132,9 @@ async function exportExcel() {
         const { data: productos } = await supabase.from('productos')
             .select('*, categorias(nombre)').order('nombre');
         const { data: ventas } = await supabase.from('ventas')
-            .select('*, productos(nombre)').order('fecha', { ascending: false });
+            .select('*, productos(nombre), ubicaciones(nombre)').order('fecha', { ascending: false });
         const { data: produccion } = await supabase.from('produccion')
-            .select('*, productos(nombre)').order('fecha', { ascending: false });
+            .select('*, productos(nombre), ubicaciones(nombre)').order('fecha', { ascending: false });
 
         const wb = XLSX.utils.book_new();
 
@@ -131,6 +145,7 @@ async function exportExcel() {
             'Precio Venta': p.precio_venta,
             'Costo': p.costo_produccion || '',
             'Stock Actual': p.stock_actual,
+            'Stock por Lugar': window.getStockUbicacionResumen ? window.getStockUbicacionResumen(p.id) : '',
             'Stock Mínimo': p.stock_minimo
         }));
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(prodRows), 'Productos');
@@ -139,6 +154,7 @@ async function exportExcel() {
         const salesRows = (ventas || []).map(v => ({
             'Fecha': formatDate(v.fecha),
             'Producto': v.productos?.nombre || '',
+            'Lugar': v.ubicaciones?.nombre || 'Sin especificar',
             'Cantidad': v.cantidad,
             'Precio Unitario': v.precio_unitario,
             'Total': v.precio_total,
@@ -152,6 +168,7 @@ async function exportExcel() {
         const prodHist = (produccion || []).map(p => ({
             'Fecha': formatDate(p.fecha),
             'Producto': p.productos?.nombre || '',
+            'Lugar de Destino': p.ubicaciones?.nombre || 'Sin especificar',
             'Cantidad': p.cantidad,
             'Notas': p.notas || ''
         }));
@@ -176,20 +193,23 @@ async function exportCSV() {
         const { data: productos } = await supabase.from('productos')
             .select('*, categorias(nombre)').order('nombre');
         const { data: ventas } = await supabase.from('ventas')
-            .select('*, productos(nombre)').order('fecha', { ascending: false });
+            .select('*, productos(nombre), ubicaciones(nombre)').order('fecha', { ascending: false });
         const { data: produccion } = await supabase.from('produccion')
-            .select('*, productos(nombre)').order('fecha', { ascending: false });
+            .select('*, productos(nombre), ubicaciones(nombre)').order('fecha', { ascending: false });
 
         const prodRows = (productos || []).map(p => ({
             'Nombre': p.nombre, 'Categoría': p.categorias?.nombre || '',
             'Precio Venta': p.precio_venta, 'Costo': p.costo_produccion || '',
-            'Stock Actual': p.stock_actual, 'Stock Mínimo': p.stock_minimo
+            'Stock Actual': p.stock_actual,
+            'Stock por Lugar': window.getStockUbicacionResumen ? window.getStockUbicacionResumen(p.id) : '',
+            'Stock Mínimo': p.stock_minimo
         }));
         const ws = XLSX.utils.json_to_sheet(prodRows);
         const csv = XLSX.utils.sheet_to_csv(ws);
 
         const salesRows = (ventas || []).map(v => ({
             'Fecha': formatDate(v.fecha), 'Producto': v.productos?.nombre || '',
+            'Lugar': v.ubicaciones?.nombre || 'Sin especificar',
             'Cantidad': v.cantidad, 'Precio Unitario': v.precio_unitario,
             'Total': v.precio_total, 'Medio': v.medio_pago,
             'Cliente': v.cliente || '', 'Anulada': v.anulada ? 'Sí' : 'No'
@@ -199,6 +219,7 @@ async function exportCSV() {
 
         const prodHist = (produccion || []).map(p => ({
             'Fecha': formatDate(p.fecha), 'Producto': p.productos?.nombre || '',
+            'Lugar de Destino': p.ubicaciones?.nombre || 'Sin especificar',
             'Cantidad': p.cantidad, 'Notas': p.notas || ''
         }));
         const wsProd = XLSX.utils.json_to_sheet(prodHist);

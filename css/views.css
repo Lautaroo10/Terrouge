@@ -390,6 +390,51 @@
     font-size: 0.85rem;
 }
 
+/* Ubicaciones / Lugares */
+.product-ubicaciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+}
+
+.badge-ubicacion {
+    background: rgba(155, 58, 58, 0.08);
+    color: var(--borgona);
+    border: 1px solid rgba(155, 58, 58, 0.2);
+    font-size: 0.72rem;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: var(--radio-sm);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.ubicacion-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+}
+
+.ubicacion-info {
+    flex: 1;
+}
+
+.ubicacion-name {
+    font-weight: 600;
+    font-size: 1rem;
+    color: var(--mecha);
+    margin-bottom: 3px;
+}
+
+.ubicacion-meta {
+    font-size: 0.85rem;
+    color: var(--ceniza);
+}
+
 /* ========== 4. VENTAS ========== */
 .sale-card {
     position: relative;

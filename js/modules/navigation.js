@@ -29,6 +29,8 @@ function navigateTo(page) {
     if (page === 'stock') {
         if (window.loadProducts) window.loadProducts();
         if (window.loadCategories) window.loadCategories();
+        if (window.loadUbicaciones) window.loadUbicaciones();
+        if (window.loadStockUbicacion) window.loadStockUbicacion();
     }
     if (page === 'ventas' && window.loadSales) window.loadSales();
     if (page === 'produccion' && window.loadProductionHistory) window.loadProductionHistory();
@@ -38,20 +40,29 @@ function navigateTo(page) {
 }
 
 function switchStockTab(tab) {
-    const btns = document.querySelectorAll('.tab-btn');
+    const btns = document.querySelectorAll('#pageStock .tab-btn');
     btns.forEach(b => b.classList.remove('active'));
 
     const prodContainer = document.getElementById('stockProductos');
     const catContainer = document.getElementById('stockCategorias');
+    const ubicContainer = document.getElementById('stockUbicaciones');
+
+    if (prodContainer) prodContainer.style.display = 'none';
+    if (catContainer) catContainer.style.display = 'none';
+    if (ubicContainer) ubicContainer.style.display = 'none';
 
     if (tab === 'productos') {
         if (btns[0]) btns[0].classList.add('active');
         if (prodContainer) prodContainer.style.display = 'block';
-        if (catContainer) catContainer.style.display = 'none';
-    } else {
+        if (window.renderProducts) window.renderProducts();
+    } else if (tab === 'categorias') {
         if (btns[1]) btns[1].classList.add('active');
-        if (prodContainer) prodContainer.style.display = 'none';
         if (catContainer) catContainer.style.display = 'block';
+        if (window.renderCategories) window.renderCategories();
+    } else if (tab === 'ubicaciones') {
+        if (btns[2]) btns[2].classList.add('active');
+        if (ubicContainer) ubicContainer.style.display = 'block';
+        if (window.renderUbicaciones) window.renderUbicaciones();
     }
 }
 

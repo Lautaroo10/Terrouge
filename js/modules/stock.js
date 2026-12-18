@@ -9,6 +9,12 @@ async function loadProducts() {
             .order('nombre');
         if (error) throw error;
         AppState.allProducts = data || [];
+
+        // Cargar stock por ubicación
+        if (window.loadStockUbicacion) {
+            await window.loadStockUbicacion();
+        }
+
         renderProducts();
     } catch (e) {
         console.error('Error al cargar productos:', e);
@@ -19,13 +25,22 @@ async function loadProducts() {
 function renderProducts() {
     const searchInput = document.getElementById('productSearch');
     const catFilterInput = document.getElementById('productCategoryFilter');
+    const ubicFilterInput = document.getElementById('productUbicacionFilter');
 
     const search = searchInput ? searchInput.value.toLowerCase() : '';
     const catFilter = catFilterInput ? catFilterInput.value : '';
+    const ubicFilter = ubicFilterInput ? ubicFilterInput.value : '';
 
     let filtered = AppState.allProducts;
     if (search) filtered = filtered.filter(p => p.nombre.toLowerCase().includes(search));
     if (catFilter) filtered = filtered.filter(p => p.categoria_id === catFilter);
+    if (ubicFilter) {
+        // Filtrar productos que tengan stock > 0 en la ubicación seleccionada
+        const productIdsInUbic = AppState.allStockUbicacion
+            .filter(su => su.ubicacion_id === ubicFilter && su.cantidad > 0)
+            .map(su => su.producto_id);
+        filtered = filtered.filter(p => productIdsInUbic.includes(p.id));
+    }
 
     const el = document.getElementById('productList');
     if (!el) return;
@@ -44,6 +59,9 @@ function renderProducts() {
             ? `<img src="${p.foto_url}" alt="${p.nombre}">`
             : '🕯️';
 
+        // Badges de ubicación
+        const ubicBadges = window.getStockUbicacionBadges ? window.getStockUbicacionBadges(p.id) : '';
+
         return `<div class="card product-card">
             <div class="product-photo">${photoHtml}</div>
             <div class="product-info">
@@ -53,6 +71,7 @@ function renderProducts() {
                     <span class="product-stock ${stockClass}">Stock: ${p.stock_actual}</span>
                     <span class="product-price">${formatMoney(p.precio_venta)}</span>
                 </div>
+                ${ubicBadges ? `<div class="product-ubicaciones">${ubicBadges}</div>` : ''}
             </div>
             <div class="product-actions">
                 <button class="btn btn-icon btn-secondary" onclick="openProductModal('${p.id}')" title="Editar">✏️</button>
@@ -60,6 +79,16 @@ function renderProducts() {
             </div>
         </div>`;
     }).join('');
+}
+
+// Actualizar el select de ubicaciones en la barra de filtros de productos
+function updateUbicacionFilter() {
+    const filter = document.getElementById('productUbicacionFilter');
+    if (!filter) return;
+    const current = filter.value;
+    filter.innerHTML = '<option value="">📍 Todos los lugares</option>' +
+        (AppState.allUbicaciones || []).map(u => `<option value="${u.id}">📍 ${u.nombre}</option>`).join('');
+    filter.value = current;
 }
 
 function openProductModal(id = null) {
@@ -92,6 +121,34 @@ function openProductModal(id = null) {
         stockInput.title = '';
     }
 
+    // Selector de ubicación inicial (solo para producto nuevo)
+    const ubicInicialGroup = document.getElementById('prodUbicacionInicialGroup');
+    const ubicInicialSelect = document.getElementById('prodUbicacionInicial');
+    if (ubicInicialGroup && ubicInicialSelect) {
+        if (!prod) {
+            ubicInicialGroup.style.display = 'block';
+            if (window.getUbicacionOptionsHtml) {
+                ubicInicialSelect.innerHTML = window.getUbicacionOptionsHtml('', true);
+            }
+            ubicInicialSelect.value = '';
+        } else {
+            ubicInicialGroup.style.display = 'none';
+        }
+    }
+
+    // Mostrar resumen de stock por ubicación si está editando
+    const ubicResumen = document.getElementById('prodUbicacionResumen');
+    if (ubicResumen) {
+        if (prod) {
+            const resumen = window.getStockUbicacionResumen ? window.getStockUbicacionResumen(prod.id) : '';
+            ubicResumen.innerHTML = resumen ? `<div class="form-hint" style="margin-top:8px">📍 ${resumen}</div>` : '';
+            ubicResumen.style.display = resumen ? 'block' : 'none';
+        } else {
+            ubicResumen.innerHTML = '';
+            ubicResumen.style.display = 'none';
+        }
+    }
+
     openModal('modalProducto');
     document.getElementById('prodNombre').focus();
 }
@@ -105,6 +162,7 @@ async function saveProduct(e) {
     const costo_produccion = parseFloat(document.getElementById('prodCosto').value) || 0;
     const stock_actual = parseInt(document.getElementById('prodStock').value, 10) || 0;
     const stock_minimo = parseInt(document.getElementById('prodStockMin').value, 10) || 0;
+    const ubicacionInicial = document.getElementById('prodUbicacionInicial')?.value || null;
 
     if (!nombre) return;
     if (precio_venta < 0 || costo_produccion < 0 || stock_actual < 0 || stock_minimo < 0) {
@@ -132,17 +190,29 @@ async function saveProduct(e) {
         } else {
             productData.user_id = AppState.currentUser.id;
             productData.stock_actual = stock_actual;
-            const { error } = await supabase.from('productos').insert(productData);
+            const { data: newProd, error } = await supabase.from('productos').insert(productData).select().single();
             if (error) throw error;
+
+            // Si se seleccionó lugar inicial y stock_actual > 0, asignar a ese lugar
+            if (ubicacionInicial && stock_actual > 0 && newProd) {
+                await supabase.from('stock_ubicacion').insert({
+                    user_id: AppState.currentUser.id,
+                    producto_id: newProd.id,
+                    ubicacion_id: ubicacionInicial,
+                    cantidad: stock_actual
+                });
+            }
         }
         showSaved();
         showToast(id ? 'Producto actualizado ✓' : 'Producto creado ✓', 'success');
         closeModal();
         fileInput.value = '';
+        if (window.loadStockUbicacion) await window.loadStockUbicacion();
         await loadProducts();
     } catch (e) {
         showSaveError();
         showToast('Error al guardar el producto. Intentá de nuevo.', 'error');
+        console.error(e);
     }
 }
 
@@ -222,9 +292,11 @@ function previewPhoto(input) {
 // Exportar globalmente
 window.loadProducts = loadProducts;
 window.renderProducts = renderProducts;
+window.updateUbicacionFilter = updateUbicacionFilter;
 window.openProductModal = openProductModal;
 window.saveProduct = saveProduct;
 window.deleteProduct = deleteProduct;
 window.compressImage = compressImage;
 window.uploadPhoto = uploadPhoto;
 window.previewPhoto = previewPhoto;
+

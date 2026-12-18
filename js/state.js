@@ -8,6 +8,8 @@ const AppState = {
     allCategories: [],
     allSales: [],
     allProduction: [],
+    allUbicaciones: [],
+    allStockUbicacion: [],
     salesChart: null,
     confirmResolve: () => {}
 };
@@ -34,6 +36,14 @@ Object.defineProperty(window, 'allProduction', {
     get: () => AppState.allProduction,
     set: (v) => { AppState.allProduction = v; }
 });
+Object.defineProperty(window, 'allUbicaciones', {
+    get: () => AppState.allUbicaciones,
+    set: (v) => { AppState.allUbicaciones = v; }
+});
+Object.defineProperty(window, 'allStockUbicacion', {
+    get: () => AppState.allStockUbicacion,
+    set: (v) => { AppState.allStockUbicacion = v; }
+});
 Object.defineProperty(window, 'salesChart', {
     get: () => AppState.salesChart,
     set: (v) => { AppState.salesChart = v; }
@@ -42,3 +52,4 @@ Object.defineProperty(window, 'confirmResolve', {
     get: () => AppState.confirmResolve,
     set: (v) => { AppState.confirmResolve = v; }
 });
+
