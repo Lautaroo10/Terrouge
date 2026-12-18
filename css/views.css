@@ -257,8 +257,21 @@
 
 .search-bar {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-bottom: 14px;
+}
+
+/* En pantallas angostas: buscador en su propia fila, filtros compartiendo la de abajo */
+@media (max-width: 520px) {
+    .search-bar .search-input {
+        flex: 1 1 100%;
+    }
+
+    .search-bar .filter-select {
+        flex: 1 1 0;
+        min-width: 0;
+    }
 }
 
 .search-input {

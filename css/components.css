@@ -51,6 +51,7 @@
 
 .btn-danger:hover {
     background: #F2DFDF;
+    color: var(--borgona);
 }
 
 .btn-success {

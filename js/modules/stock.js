@@ -220,18 +220,76 @@ async function saveProduct(e) {
     }
 }
 
+// Cuenta lo que impide borrar un producto: ventas (activas / anuladas) y producción.
+// Las ventas anuladas no se ven fácil en la pantalla de Ventas, y Ventas filtra por fecha.
+async function getProductHistory(id) {
+    const [activas, anuladas, produccion] = await Promise.all([
+        supabase.from('ventas').select('fecha', { count: 'exact' }).eq('producto_id', id).eq('anulada', false)
+            .order('fecha', { ascending: false }).limit(1),
+        supabase.from('ventas').select('id', { count: 'exact', head: true }).eq('producto_id', id).eq('anulada', true),
+        supabase.from('produccion').select('id', { count: 'exact', head: true }).eq('producto_id', id)
+    ]);
+    const err = activas.error || anuladas.error || produccion.error;
+    if (err) throw err;
+    return {
+        ventasActivas: activas.count || 0,
+        ultimaVenta: activas.data?.[0]?.fecha || null,
+        ventasAnuladas: anuladas.count || 0,
+        produccion: produccion.count || 0
+    };
+}
+
 async function deleteProduct(id) {
     const prod = AppState.allProducts.find(p => p.id === id);
     if (!prod) return;
-    const ok = await showConfirm(`¿Estás segura de borrar "${prod.nombre}"? Esta acción no se puede deshacer.`, 'Sí, borrar');
+
+    let hist;
+    try {
+        hist = await getProductHistory(id);
+    } catch (e) {
+        console.error('Error al revisar el historial del producto:', e);
+        showToast('No se pudo revisar el historial del producto. Intentá de nuevo.', 'error');
+        return;
+    }
+
+    // Con ventas reales no se borra: se perderían de los reportes
+    if (hist.ventasActivas > 0) {
+        const n = hist.ventasActivas;
+        showToast(
+            `No se puede borrar "${prod.nombre}": tiene ${n} venta${n !== 1 ? 's' : ''} registrada${n !== 1 ? 's' : ''} (la última del ${formatDate(hist.ultimaVenta)}). ` +
+            'Si fue una prueba, buscala en Ventas cambiando las fechas del filtro y anulala; después vas a poder borrar el producto.',
+            'warning', 9000
+        );
+        return;
+    }
+
+    let msg = `¿Estás segura de borrar "${prod.nombre}"? Esta acción no se puede deshacer.`;
+    const extras = [];
+    if (hist.ventasAnuladas > 0) extras.push(`${hist.ventasAnuladas} venta${hist.ventasAnuladas !== 1 ? 's' : ''} anulada${hist.ventasAnuladas !== 1 ? 's' : ''}`);
+    if (hist.produccion > 0) extras.push(`${hist.produccion} registro${hist.produccion !== 1 ? 's' : ''} de producción`);
+    if (extras.length > 0) {
+        msg = `"${prod.nombre}" tiene ${extras.join(' y ')}. Si lo borrás, también se borran esos registros. Esta acción no se puede deshacer. ¿Borrarlo igual?`;
+    }
+
+    const ok = await showConfirm(msg, 'Sí, borrar');
     if (!ok) return;
 
     showSaving();
     try {
+        // Primero el historial que lo bloquea (solo anuladas: las activas ya se descartaron arriba)
+        if (hist.ventasAnuladas > 0) {
+            const { error } = await supabase.from('ventas').delete().eq('producto_id', id).eq('anulada', true);
+            if (error) throw error;
+        }
+        if (hist.produccion > 0) {
+            const { error } = await supabase.from('produccion').delete().eq('producto_id', id);
+            if (error) throw error;
+        }
+
         const { error } = await supabase.from('productos').delete().eq('id', id);
         if (error) {
-            if (error.message?.includes('violates foreign key')) {
-                showToast('No se puede borrar porque tiene ventas o producción registrada. Podés editarlo en su lugar.', 'warning', 5000);
+            if (error.code === '23503' || error.message?.includes('violates foreign key')) {
+                showToast('No se puede borrar porque todavía tiene ventas o producción registrada. Revisá en Ventas con otro rango de fechas.', 'warning', 6000);
                 showSaveError();
                 return;
             }
