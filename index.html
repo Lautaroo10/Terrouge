@@ -388,7 +388,7 @@
             <div class="form-row">
                 <div class="form-group">
                     <label class="form-label">Stock actual</label>
-                    <input type="number" class="form-input" id="prodStock" min="0" value="0">
+                    <input type="number" class="form-input" id="prodStock" min="0" value="0" oninput="onProdStockChange()">
                 </div>
                 <div class="form-group">
                     <label class="form-label">Stock mínimo</label>
@@ -404,6 +404,14 @@
                 <div class="form-hint">Asigna el stock inicial a este lugar</div>
             </div>
             <div id="prodUbicacionResumen" style="display:none"></div>
+            <!-- Ajuste de stock al editar: dónde se suma o resta la diferencia -->
+            <div class="form-group" id="prodAjusteGroup" style="display:none">
+                <label class="form-label" id="prodAjusteLabel">¿En qué lugar?</label>
+                <select class="form-select" id="prodAjusteUbicacion" onchange="onProdStockChange()">
+                    <option value="">Sin asignar</option>
+                </select>
+                <div class="form-hint" id="prodAjusteHint"></div>
+            </div>
             <div class="form-actions">
                 <button type="button" class="btn btn-secondary" onclick="closeModal()" style="flex:1">Cancelar</button>
                 <button type="submit" class="btn btn-primary" style="flex:1">Guardar</button>

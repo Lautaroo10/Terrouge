@@ -111,15 +111,16 @@ function openProductModal(id = null) {
         preview.innerHTML = '📷';
     }
 
-    // Si está editando, deshabilitar campo de stock inicial
+    // El stock se puede corregir también al editar (piezas rotas, recuento, etc.).
+    // Se guarda el valor original para calcular la diferencia.
     const stockInput = document.getElementById('prodStock');
-    if (prod) {
-        stockInput.disabled = true;
-        stockInput.title = 'El stock se actualiza automáticamente con producción y ventas';
-    } else {
-        stockInput.disabled = false;
-        stockInput.title = '';
-    }
+    stockInput.disabled = false;
+    stockInput.title = '';
+    stockInput.dataset.original = prod ? String(prod.stock_actual) : '';
+    const ajusteGroup = document.getElementById('prodAjusteGroup');
+    if (ajusteGroup) ajusteGroup.style.display = 'none';
+    const ajusteSelect = document.getElementById('prodAjusteUbicacion');
+    if (ajusteSelect) ajusteSelect.innerHTML = '<option value="">Sin asignar</option>';
 
     // Selector de ubicación inicial (solo para producto nuevo)
     const ubicInicialGroup = document.getElementById('prodUbicacionInicialGroup');
@@ -153,6 +154,53 @@ function openProductModal(id = null) {
     document.getElementById('prodNombre').focus();
 }
 
+// Al editar y cambiar el stock: mostrar en qué lugar se suma o se resta la diferencia
+function onProdStockChange() {
+    const stockInput = document.getElementById('prodStock');
+    const group = document.getElementById('prodAjusteGroup');
+    const label = document.getElementById('prodAjusteLabel');
+    const select = document.getElementById('prodAjusteUbicacion');
+    const hint = document.getElementById('prodAjusteHint');
+    const prodId = document.getElementById('prodId').value;
+    if (!stockInput || !group || !select) return;
+
+    const original = stockInput.dataset.original;
+    const nuevo = parseInt(stockInput.value, 10);
+    const hayLugares = (AppState.allUbicaciones || []).length > 0;
+    if (!prodId || original === '' || isNaN(nuevo) || !hayLugares) {
+        group.style.display = 'none';
+        return;
+    }
+
+    const diff = nuevo - parseInt(original, 10);
+    if (diff === 0) {
+        group.style.display = 'none';
+        return;
+    }
+
+    group.style.display = 'block';
+    const n = Math.abs(diff);
+    const uds = `${n} unidad${n !== 1 ? 'es' : ''}`;
+    if (label) label.textContent = diff > 0 ? `¿En qué lugar se suman las ${uds}?` : `¿De qué lugar se restan las ${uds}?`;
+
+    // Opciones con lo que hay en cada lugar; se conserva la elección si ya había una
+    const actual = select.value;
+    const sinAsignar = window.getStockSinAsignar ? Math.max(0, window.getStockSinAsignar(prodId)) : 0;
+    select.innerHTML = `<option value="">Sin asignar (hay ${sinAsignar})</option>` +
+        (AppState.allUbicaciones || []).map(u => {
+            const cant = window.getStockEnUbicacion ? window.getStockEnUbicacion(prodId, u.id) : 0;
+            return `<option value="${u.id}">${escapeHtml(u.nombre)} (hay ${cant})</option>`;
+        }).join('');
+    select.value = actual;
+    if (select.value !== actual) select.value = '';
+
+    if (hint) {
+        hint.textContent = diff > 0
+            ? 'Por ejemplo, si encontraste piezas que no estaban cargadas.'
+            : 'Por ejemplo, si se rompió una pieza o el recuento dio menos.';
+    }
+}
+
 async function saveProduct(e) {
     e.preventDefault();
     const id = document.getElementById('prodId').value;
@@ -170,6 +218,35 @@ async function saveProduct(e) {
         return;
     }
 
+    // Ajuste de stock al editar: diferencia respecto de lo que había al abrir el formulario
+    let ajuste = null;
+    if (id) {
+        const original = parseInt(document.getElementById('prodStock').dataset.original, 10);
+        const diff = isNaN(original) ? 0 : stock_actual - original;
+        if (diff !== 0) {
+            const lugarId = document.getElementById('prodAjusteUbicacion')?.value || null;
+            const hayLugares = (AppState.allUbicaciones || []).length > 0;
+            if (lugarId) {
+                const enLugar = window.getStockEnUbicacion ? window.getStockEnUbicacion(id, lugarId) : 0;
+                const lugarNombre = AppState.allUbicaciones.find(u => u.id === lugarId)?.nombre || 'ese lugar';
+                if (enLugar + diff < 0) {
+                    showToast(`En ${lugarNombre} hay ${enLugar} unidades: no se pueden restar ${-diff}. Elegí otro lugar.`, 'warning', 6000);
+                    return;
+                }
+                ajuste = { diff, lugarId, nuevaCantLugar: enLugar + diff };
+            } else {
+                if (hayLugares && diff < 0 && window.getStockSinAsignar) {
+                    const sinAsignar = Math.max(0, window.getStockSinAsignar(id));
+                    if (sinAsignar + diff < 0) {
+                        showToast(`Sin asignar hay ${sinAsignar} unidades. Elegí de qué lugar se restan las ${-diff}.`, 'warning', 6000);
+                        return;
+                    }
+                }
+                ajuste = { diff, lugarId: null };
+            }
+        }
+    }
+
     // Foto opcional
     let foto_url = document.getElementById('prodPhotoUrl').value || null;
     const fileInput = document.getElementById('prodPhotoFile');
@@ -185,8 +262,33 @@ async function saveProduct(e) {
     try {
         const productData = { nombre, categoria_id, precio_venta, costo_produccion, stock_minimo, foto_url };
         if (id) {
+            // Si cambió el stock, la diferencia se aplica sobre el valor actual de la base
+            // (por si entró una venta desde otro dispositivo mientras se editaba)
+            let stockAnterior = null;
+            if (ajuste) {
+                const { data: fresco, error: errFresco } = await supabase.from('productos')
+                    .select('stock_actual').eq('id', id).single();
+                if (errFresco) throw errFresco;
+                stockAnterior = fresco.stock_actual;
+                productData.stock_actual = Math.max(0, stockAnterior + ajuste.diff);
+            }
+
             const { error } = await supabase.from('productos').update(productData).eq('id', id);
             if (error) throw error;
+
+            if (ajuste && ajuste.lugarId) {
+                const { error: errLugar } = await supabase.from('stock_ubicacion').upsert({
+                    user_id: AppState.currentUser.id,
+                    producto_id: id,
+                    ubicacion_id: ajuste.lugarId,
+                    cantidad: ajuste.nuevaCantLugar
+                }, { onConflict: 'producto_id,ubicacion_id' });
+                if (errLugar) {
+                    // Volver el stock total a como estaba para que no quede desfasado
+                    await supabase.from('productos').update({ stock_actual: stockAnterior }).eq('id', id);
+                    throw errLugar;
+                }
+            }
         } else {
             productData.user_id = AppState.currentUser.id;
             productData.stock_actual = stock_actual;
@@ -357,6 +459,7 @@ window.renderProducts = renderProducts;
 window.updateUbicacionFilter = updateUbicacionFilter;
 window.openProductModal = openProductModal;
 window.saveProduct = saveProduct;
+window.onProdStockChange = onProdStockChange;
 window.deleteProduct = deleteProduct;
 window.compressImage = compressImage;
 window.uploadPhoto = uploadPhoto;
