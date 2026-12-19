@@ -111,94 +111,83 @@ function openProductModal(id = null) {
         preview.innerHTML = '📷';
     }
 
-    // El stock se puede corregir también al editar (piezas rotas, recuento, etc.).
-    // Se guarda el valor original para calcular la diferencia.
+    // Stock: si hay lugares, una casilla por lugar (el total se calcula solo);
+    // si todavía no hay lugares, el campo único de siempre.
     const stockInput = document.getElementById('prodStock');
     stockInput.disabled = false;
     stockInput.title = '';
     stockInput.dataset.original = prod ? String(prod.stock_actual) : '';
-    const ajusteGroup = document.getElementById('prodAjusteGroup');
-    if (ajusteGroup) ajusteGroup.style.display = 'none';
-    const ajusteSelect = document.getElementById('prodAjusteUbicacion');
-    if (ajusteSelect) ajusteSelect.innerHTML = '<option value="">Sin asignar</option>';
-
-    // Selector de ubicación inicial (solo para producto nuevo)
-    const ubicInicialGroup = document.getElementById('prodUbicacionInicialGroup');
-    const ubicInicialSelect = document.getElementById('prodUbicacionInicial');
-    if (ubicInicialGroup && ubicInicialSelect) {
-        if (!prod) {
-            ubicInicialGroup.style.display = 'block';
-            if (window.getUbicacionOptionsHtml) {
-                ubicInicialSelect.innerHTML = window.getUbicacionOptionsHtml('', true);
-            }
-            ubicInicialSelect.value = '';
-        } else {
-            ubicInicialGroup.style.display = 'none';
-        }
-    }
-
-    // Mostrar resumen de stock por ubicación si está editando
-    const ubicResumen = document.getElementById('prodUbicacionResumen');
-    if (ubicResumen) {
-        if (prod) {
-            const resumen = window.getStockUbicacionResumen ? window.getStockUbicacionResumen(prod.id) : '';
-            ubicResumen.innerHTML = resumen ? `<div class="form-hint" style="margin-top:8px">📍 ${resumen}</div>` : '';
-            ubicResumen.style.display = resumen ? 'block' : 'none';
-        } else {
-            ubicResumen.innerHTML = '';
-            ubicResumen.style.display = 'none';
-        }
-    }
+    renderProductStockFields(prod);
 
     openModal('modalProducto');
     document.getElementById('prodNombre').focus();
 }
 
-// Al editar y cambiar el stock: mostrar en qué lugar se suma o se resta la diferencia
-function onProdStockChange() {
-    const stockInput = document.getElementById('prodStock');
-    const group = document.getElementById('prodAjusteGroup');
-    const label = document.getElementById('prodAjusteLabel');
-    const select = document.getElementById('prodAjusteUbicacion');
-    const hint = document.getElementById('prodAjusteHint');
-    const prodId = document.getElementById('prodId').value;
-    if (!stockInput || !group || !select) return;
+function hayLugaresCreados() {
+    return (AppState.allUbicaciones || []).length > 0;
+}
 
-    const original = stockInput.dataset.original;
-    const nuevo = parseInt(stockInput.value, 10);
-    const hayLugares = (AppState.allUbicaciones || []).length > 0;
-    if (!prodId || original === '' || isNaN(nuevo) || !hayLugares) {
-        group.style.display = 'none';
+// Una fila por lugar con lo que hay hoy. Al editar, si quedan unidades sin lugar,
+// también aparece "Sin asignar" para poder repartirlas.
+function renderProductStockFields(prod) {
+    const simpleGroup = document.getElementById('prodStockGroup');
+    const group = document.getElementById('prodStockLugaresGroup');
+    const cont = document.getElementById('prodStockLugares');
+    if (!group || !cont) return;
+
+    const hayLugares = hayLugaresCreados();
+    if (simpleGroup) simpleGroup.style.display = hayLugares ? 'none' : '';
+    group.style.display = hayLugares ? 'block' : 'none';
+    if (!hayLugares) {
+        cont.innerHTML = '';
         return;
     }
 
-    const diff = nuevo - parseInt(original, 10);
-    if (diff === 0) {
-        group.style.display = 'none';
-        return;
+    const fila = (lugarId, nombre, real, hint = '') => {
+        const mostrado = Math.max(0, real);
+        return `<label class="stock-lugar">
+            <span class="stock-lugar-nombre">${escapeHtml(nombre)}${hint ? `<span class="form-hint">${hint}</span>` : ''}</span>
+            <input type="number" class="form-input stock-lugar-input" min="0" inputmode="numeric"
+                data-lugar="${lugarId}" data-real="${real}" data-mostrado="${mostrado}" value="${mostrado}"
+                oninput="updateProductStockTotal()">
+        </label>`;
+    };
+
+    let html = AppState.allUbicaciones.map(u => {
+        const real = prod && window.getStockEnUbicacion ? window.getStockEnUbicacion(prod.id, u.id) : 0;
+        return fila(u.id, u.nombre, real);
+    }).join('');
+
+    if (prod && window.getStockSinAsignar) {
+        const sinAsignar = window.getStockSinAsignar(prod.id);
+        if (sinAsignar > 0) {
+            html += fila('', 'Sin asignar', sinAsignar, 'Todavía no están en ningún lugar. Pasalas a un lugar: bajá este número y subí el del lugar.');
+        }
     }
+    cont.innerHTML = html;
+    updateProductStockTotal();
+}
 
-    group.style.display = 'block';
-    const n = Math.abs(diff);
-    const uds = `${n} unidad${n !== 1 ? 'es' : ''}`;
-    if (label) label.textContent = diff > 0 ? `¿En qué lugar se suman las ${uds}?` : `¿De qué lugar se restan las ${uds}?`;
+function updateProductStockTotal() {
+    const total = [...document.querySelectorAll('#prodStockLugares .stock-lugar-input')]
+        .reduce((s, i) => s + Math.max(0, parseInt(i.value, 10) || 0), 0);
+    const totalEl = document.getElementById('prodStockTotal');
+    const udsEl = document.getElementById('prodStockTotalUds');
+    if (totalEl) totalEl.textContent = total;
+    if (udsEl) udsEl.textContent = total === 1 ? 'unidad' : 'unidades';
+}
 
-    // Opciones con lo que hay en cada lugar; se conserva la elección si ya había una
-    const actual = select.value;
-    const sinAsignar = window.getStockSinAsignar ? Math.max(0, window.getStockSinAsignar(prodId)) : 0;
-    select.innerHTML = `<option value="">Sin asignar (hay ${sinAsignar})</option>` +
-        (AppState.allUbicaciones || []).map(u => {
-            const cant = window.getStockEnUbicacion ? window.getStockEnUbicacion(prodId, u.id) : 0;
-            return `<option value="${u.id}">${escapeHtml(u.nombre)} (hay ${cant})</option>`;
-        }).join('');
-    select.value = actual;
-    if (select.value !== actual) select.value = '';
-
-    if (hint) {
-        hint.textContent = diff > 0
-            ? 'Por ejemplo, si encontraste piezas que no estaban cargadas.'
-            : 'Por ejemplo, si se rompió una pieza o el recuento dio menos.';
-    }
+// Lee las casillas por lugar: cuánto quedó en cada una y cuánto cambió respecto de lo que había
+function readProductStockFields() {
+    return [...document.querySelectorAll('#prodStockLugares .stock-lugar-input')].map(i => {
+        const raw = i.value.trim();
+        const nuevo = raw === '' ? 0 : parseInt(raw, 10);
+        const real = parseInt(i.dataset.real, 10) || 0;
+        const mostrado = parseInt(i.dataset.mostrado, 10) || 0;
+        // Si no se tocó la casilla, no cambia nada (aunque el lugar estuviera en negativo)
+        const delta = nuevo === mostrado ? 0 : nuevo - real;
+        return { lugarId: i.dataset.lugar || null, nuevo, delta };
+    });
 }
 
 async function saveProduct(e) {
@@ -208,43 +197,16 @@ async function saveProduct(e) {
     const categoria_id = document.getElementById('prodCategoria').value || null;
     const precio_venta = parseFloat(document.getElementById('prodPrecio').value) || 0;
     const costo_produccion = parseFloat(document.getElementById('prodCosto').value) || 0;
-    const stock_actual = parseInt(document.getElementById('prodStock').value, 10) || 0;
     const stock_minimo = parseInt(document.getElementById('prodStockMin').value, 10) || 0;
-    const ubicacionInicial = document.getElementById('prodUbicacionInicial')?.value || null;
+    const hayLugares = hayLugaresCreados();
+    const lugares = hayLugares ? readProductStockFields() : [];
+    const stock_simple = parseInt(document.getElementById('prodStock').value, 10) || 0;
 
     if (!nombre) return;
-    if (precio_venta < 0 || costo_produccion < 0 || stock_actual < 0 || stock_minimo < 0) {
+    if (precio_venta < 0 || costo_produccion < 0 || stock_simple < 0 || stock_minimo < 0 ||
+        lugares.some(l => isNaN(l.nuevo) || l.nuevo < 0)) {
         showToast('Los valores numéricos no pueden ser negativos', 'warning');
         return;
-    }
-
-    // Ajuste de stock al editar: diferencia respecto de lo que había al abrir el formulario
-    let ajuste = null;
-    if (id) {
-        const original = parseInt(document.getElementById('prodStock').dataset.original, 10);
-        const diff = isNaN(original) ? 0 : stock_actual - original;
-        if (diff !== 0) {
-            const lugarId = document.getElementById('prodAjusteUbicacion')?.value || null;
-            const hayLugares = (AppState.allUbicaciones || []).length > 0;
-            if (lugarId) {
-                const enLugar = window.getStockEnUbicacion ? window.getStockEnUbicacion(id, lugarId) : 0;
-                const lugarNombre = AppState.allUbicaciones.find(u => u.id === lugarId)?.nombre || 'ese lugar';
-                if (enLugar + diff < 0) {
-                    showToast(`En ${lugarNombre} hay ${enLugar} unidades: no se pueden restar ${-diff}. Elegí otro lugar.`, 'warning', 6000);
-                    return;
-                }
-                ajuste = { diff, lugarId, nuevaCantLugar: enLugar + diff };
-            } else {
-                if (hayLugares && diff < 0 && window.getStockSinAsignar) {
-                    const sinAsignar = Math.max(0, window.getStockSinAsignar(id));
-                    if (sinAsignar + diff < 0) {
-                        showToast(`Sin asignar hay ${sinAsignar} unidades. Elegí de qué lugar se restan las ${-diff}.`, 'warning', 6000);
-                        return;
-                    }
-                }
-                ajuste = { diff, lugarId: null };
-            }
-        }
     }
 
     // Foto opcional
@@ -258,54 +220,71 @@ async function saveProduct(e) {
         }
     }
 
+    const filaLugar = (productoId, ubicacionId, cantidad) => ({
+        user_id: AppState.currentUser.id, producto_id: productoId, ubicacion_id: ubicacionId, cantidad
+    });
+
     showSaving();
     try {
         const productData = { nombre, categoria_id, precio_venta, costo_produccion, stock_minimo, foto_url };
-        if (id) {
-            // Si cambió el stock, la diferencia se aplica sobre el valor actual de la base
-            // (por si entró una venta desde otro dispositivo mientras se editaba)
+
+        if (!id) {
+            // ---- Producto nuevo ----
+            productData.user_id = AppState.currentUser.id;
+            productData.stock_actual = hayLugares ? lugares.reduce((s, l) => s + l.nuevo, 0) : stock_simple;
+            const { data: newProd, error } = await supabase.from('productos').insert(productData).select().single();
+            if (error) throw error;
+
+            const filas = lugares.filter(l => l.lugarId && l.nuevo > 0).map(l => filaLugar(newProd.id, l.lugarId, l.nuevo));
+            if (filas.length > 0) {
+                const { error: ubicError } = await supabase.from('stock_ubicacion').insert(filas);
+                if (ubicError) {
+                    console.error('Error al asignar los lugares:', ubicError);
+                    showToast('El producto se creó, pero no se pudo guardar el stock por lugar. Editalo para cargarlo de nuevo.', 'warning', 6000);
+                }
+            }
+        } else {
+            // ---- Editar ----
+            // Los cambios de stock se aplican como diferencia sobre lo que hay en la base en este momento
+            // (por si entró una venta desde otro dispositivo mientras se editaba).
+            const cambios = hayLugares
+                ? lugares.filter(l => l.delta !== 0)
+                : (() => {
+                    const original = parseInt(document.getElementById('prodStock').dataset.original, 10);
+                    const d = isNaN(original) ? 0 : stock_simple - original;
+                    return d !== 0 ? [{ lugarId: null, delta: d }] : [];
+                })();
+
             let stockAnterior = null;
-            if (ajuste) {
+            if (cambios.length > 0) {
                 const { data: fresco, error: errFresco } = await supabase.from('productos')
                     .select('stock_actual').eq('id', id).single();
                 if (errFresco) throw errFresco;
                 stockAnterior = fresco.stock_actual;
-                productData.stock_actual = Math.max(0, stockAnterior + ajuste.diff);
+                const deltaTotal = cambios.reduce((s, c) => s + c.delta, 0);
+                productData.stock_actual = Math.max(0, stockAnterior + deltaTotal);
             }
 
             const { error } = await supabase.from('productos').update(productData).eq('id', id);
             if (error) throw error;
 
-            if (ajuste && ajuste.lugarId) {
-                const { error: errLugar } = await supabase.from('stock_ubicacion').upsert({
-                    user_id: AppState.currentUser.id,
-                    producto_id: id,
-                    ubicacion_id: ajuste.lugarId,
-                    cantidad: ajuste.nuevaCantLugar
-                }, { onConflict: 'producto_id,ubicacion_id' });
+            const cambiosLugar = cambios.filter(c => c.lugarId);
+            if (cambiosLugar.length > 0) {
+                const { data: actuales, error: errAct } = await supabase.from('stock_ubicacion')
+                    .select('ubicacion_id, cantidad').eq('producto_id', id);
+                let errLugar = errAct;
+                if (!errLugar) {
+                    const filas = cambiosLugar.map(c => {
+                        const hoy = (actuales || []).find(a => a.ubicacion_id === c.lugarId)?.cantidad || 0;
+                        return filaLugar(id, c.lugarId, Math.max(0, hoy + c.delta));
+                    });
+                    ({ error: errLugar } = await supabase.from('stock_ubicacion')
+                        .upsert(filas, { onConflict: 'producto_id,ubicacion_id' }));
+                }
                 if (errLugar) {
                     // Volver el stock total a como estaba para que no quede desfasado
                     await supabase.from('productos').update({ stock_actual: stockAnterior }).eq('id', id);
                     throw errLugar;
-                }
-            }
-        } else {
-            productData.user_id = AppState.currentUser.id;
-            productData.stock_actual = stock_actual;
-            const { data: newProd, error } = await supabase.from('productos').insert(productData).select().single();
-            if (error) throw error;
-
-            // Si se seleccionó lugar inicial y stock_actual > 0, asignar a ese lugar
-            if (ubicacionInicial && stock_actual > 0 && newProd) {
-                const { error: ubicError } = await supabase.from('stock_ubicacion').insert({
-                    user_id: AppState.currentUser.id,
-                    producto_id: newProd.id,
-                    ubicacion_id: ubicacionInicial,
-                    cantidad: stock_actual
-                });
-                if (ubicError) {
-                    console.error('Error al asignar el lugar inicial:', ubicError);
-                    showToast('El producto se creó, pero no se pudo asignar el lugar. Usá "Mover stock" para ubicarlo.', 'warning', 6000);
                 }
             }
         }
@@ -459,7 +438,7 @@ window.renderProducts = renderProducts;
 window.updateUbicacionFilter = updateUbicacionFilter;
 window.openProductModal = openProductModal;
 window.saveProduct = saveProduct;
-window.onProdStockChange = onProdStockChange;
+window.updateProductStockTotal = updateProductStockTotal;
 window.deleteProduct = deleteProduct;
 window.compressImage = compressImage;
 window.uploadPhoto = uploadPhoto;

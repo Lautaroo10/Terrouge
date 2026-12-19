@@ -673,3 +673,47 @@
     margin: 14px auto;
     display: block;
 }
+
+/* Formulario de producto: stock por lugar (una fila por lugar + total) */
+.stock-lugares {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.stock-lugar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.stock-lugar-nombre {
+    display: flex;
+    flex-direction: column;
+    color: var(--mecha);
+    font-size: 0.95rem;
+}
+
+.stock-lugar-nombre .form-hint {
+    margin-top: 2px;
+}
+
+.stock-lugar-input {
+    width: 96px;
+    flex-shrink: 0;
+    text-align: center;
+}
+
+.stock-lugares-total {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--pergamino);
+    color: var(--ceniza);
+    font-size: 0.9rem;
+}
+
+.stock-lugares-total strong {
+    color: var(--mecha);
+    font-size: 1.05rem;
+}

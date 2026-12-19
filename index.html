@@ -388,9 +388,10 @@
                 </div>
             </div>
             <div class="form-row">
-                <div class="form-group">
+                <!-- Solo se usa si todavía no hay lugares creados; si hay, se carga por lugar (abajo) -->
+                <div class="form-group" id="prodStockGroup">
                     <label class="form-label">Stock actual</label>
-                    <input type="number" class="form-input" id="prodStock" min="0" value="0" oninput="onProdStockChange()">
+                    <input type="number" class="form-input" id="prodStock" min="0" value="0">
                 </div>
                 <div class="form-group">
                     <label class="form-label">Stock mínimo</label>
@@ -398,21 +399,11 @@
                     <div class="form-hint">Te aviso cuando baje de acá</div>
                 </div>
             </div>
-            <div class="form-group" id="prodUbicacionInicialGroup">
-                <label class="form-label">Lugar del stock inicial</label>
-                <select class="form-select" id="prodUbicacionInicial">
-                    <option value="">Elegí un lugar (opcional)</option>
-                </select>
-                <div class="form-hint">Asigna el stock inicial a este lugar</div>
-            </div>
-            <div id="prodUbicacionResumen" style="display:none"></div>
-            <!-- Ajuste de stock al editar: dónde se suma o resta la diferencia -->
-            <div class="form-group" id="prodAjusteGroup" style="display:none">
-                <label class="form-label" id="prodAjusteLabel">¿En qué lugar?</label>
-                <select class="form-select" id="prodAjusteUbicacion" onchange="onProdStockChange()">
-                    <option value="">Sin asignar</option>
-                </select>
-                <div class="form-hint" id="prodAjusteHint"></div>
+            <!-- Stock por lugar: una casilla por lugar; el total se calcula solo -->
+            <div class="form-group" id="prodStockLugaresGroup" style="display:none">
+                <label class="form-label">Stock por lugar</label>
+                <div class="stock-lugares" id="prodStockLugares"></div>
+                <div class="stock-lugares-total">Total: <strong id="prodStockTotal">0</strong> <span id="prodStockTotalUds">unidades</span></div>
             </div>
             <div class="form-actions">
                 <button type="button" class="btn btn-secondary" onclick="closeModal()" style="flex:1">Cancelar</button>

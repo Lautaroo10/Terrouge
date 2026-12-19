@@ -1,3 +1,18 @@
 {
-  "buildPath": "comp"
+  "buildPath": "comp",
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-19T00:39:18.528Z",
+        "reason": "Paleta deliberada de la marca: --hueso #F2EDE4 documentado en css/variables.css como 'cera de abeja sin blanquear' (paleta Terrouge derivada de materiales)"
+      }
+    ]
+  }
 }
