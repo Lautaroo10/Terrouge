@@ -1,0 +1,50 @@
+# Publica la app en GitHub Pages en cada push a main.
+# Pone el número de versión (los primeros 7 caracteres del commit) en index.html
+# y en version.json, para que los celulares carguen siempre la versión nueva
+# (ver js/modules/updater.js).
+#
+# Requisito (una sola vez): Settings → Pages → Build and deployment → Source: "GitHub Actions".
+
+name: Publicar en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Armar el sitio con la versión
+        run: |
+          VERSION="${GITHUB_SHA::7}"
+          mkdir _site
+          # Solo los archivos de la app (no tests, SQL ni configuración del editor)
+          cp index.html _site/
+          cp -r css js _site/
+          sed -i "s/__BUILD__/${VERSION}/g" _site/index.html
+          echo "{\"v\":\"${VERSION}\"}" > _site/version.json
+          touch _site/.nojekyll
+          echo "Versión publicada: ${VERSION}"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
